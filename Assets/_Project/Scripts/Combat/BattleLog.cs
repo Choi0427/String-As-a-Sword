@@ -18,6 +18,9 @@ namespace StringAsASword.Combat
         {
             public string type, chartHash, configHash, runtimeVersion = RuntimeVersion;
             public int seed, processedNotes, remainingNotes;
+            // The knight's start when it was not the settings' (carried over from the tutorial). Older logs have none.
+            public bool customStart;
+            public int startX, startY;
             public double endTime;
             public string termination, finalStateHash;
             public int[] analysisEnds;
@@ -54,7 +57,8 @@ namespace StringAsASword.Combat
             using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
             {
                 writer.WriteLine(JsonUtility.ToJson(new Line { type = "header", seed = battle.Seed, settings = battle.Settings,
-                    chartHash = ChartHash(battle.Settings), configHash = Hash(JsonUtility.ToJson(battle.Settings)), analysisEnds = battle.AnalysisEnds }));
+                    chartHash = ChartHash(battle.Settings), configHash = Hash(JsonUtility.ToJson(battle.Settings)), analysisEnds = battle.AnalysisEnds,
+                    customStart = battle.CustomStart, startX = battle.StartPosition.X, startY = battle.StartPosition.Y }));
                 foreach (var input in battle.Inputs) writer.WriteLine(JsonUtility.ToJson(new Line { type = "input", input = input }));
                 foreach (var e in battle.Events) writer.WriteLine(JsonUtility.ToJson(new Line { type = "event", battleEvent = e }));
                 foreach (var n in battle.Records) writer.WriteLine(JsonUtility.ToJson(new Line { type = "note", note = n }));
@@ -82,6 +86,7 @@ namespace StringAsASword.Combat
                 header.chartHash != ChartHash(header.settings) || header.configHash != Hash(JsonUtility.ToJson(header.settings)))
                 throw new InvalidDataException("Replay version or content hash mismatch.");
             var battle = new BattleSession(header.settings, header.seed, header.analysisEnds == null || header.analysisEnds.Length == 0 ? null : header.analysisEnds);
+            if (header.customStart) battle.Reset(1, header.seed, new StringAsASword.Board.GridPosition(header.startX, header.startY));
             foreach (string text in lines)
             {
                 var line = JsonUtility.FromJson<Line>(text);

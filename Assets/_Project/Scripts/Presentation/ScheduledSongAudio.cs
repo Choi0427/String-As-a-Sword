@@ -14,6 +14,10 @@ namespace StringAsASword.Presentation
         private SongDefinition song;
         private IBeatTimeline timeline;
         private int nextClick;
+        // Seconds the song's audio (music, or the click standing in for it) plays after its place on the song clock.
+        private double sync;
+        /// <summary>The music sync this song was scheduled with, in seconds (+ = later).</summary>
+        public double MusicSync => sync;
         public bool Muted { get; private set; }
 
         private void Awake()
@@ -48,11 +52,13 @@ namespace StringAsASword.Presentation
         {
             Stop(); song = definition; clock = songClock; timeline = beatTimeline;
             nextClick = 0;
+            // 음악 싱크 보정 (taken here, so a change in the pause settings applies on resume, like the volume).
+            sync = Core.GameFlow.MusicSyncSeconds;
             musicSource.clip = song.Music;
             musicSource.volume = song.Volume * Core.GameFlow.MusicVolume;
             if (song.Music != null)
             {
-                double start = clock.Origin - song.AudioStartOffset, at = AudioSettings.dspTime + .25;
+                double start = clock.Origin - song.AudioStartOffset + sync, at = AudioSettings.dspTime + .25;
                 musicSource.timeSamples = 0;
                 if (start >= at) musicSource.PlayScheduled(start);
                 else
@@ -74,7 +80,8 @@ namespace StringAsASword.Presentation
             double now = AudioSettings.dspTime;
             for (int k = 0; k < beats; k++)
             {
-                double target = clock.Origin + from + k * secondsPerBeat;
+                // On the music's own beats, so they move with the music sync too.
+                double target = clock.Origin + sync + from + k * secondsPerBeat;
                 if (target < now + .005) continue;
                 // Sources of its own, so the metronome (songs without music) never takes over a scheduled count click.
                 var source = countdownClicks[k % countdownClicks.Length];
@@ -97,9 +104,9 @@ namespace StringAsASword.Presentation
         {
             if (clock == null || !clock.Running) return;
             double now = AudioSettings.dspTime;
-            while (nextClick < song.NoteCount && clock.Origin + timeline.TimeOf(nextClick) <= now + .20)
+            while (nextClick < song.NoteCount && clock.Origin + sync + timeline.TimeOf(nextClick) <= now + .20)
             {
-                double target = clock.Origin + timeline.TimeOf(nextClick);
+                double target = clock.Origin + sync + timeline.TimeOf(nextClick);
                 if (target >= now + .005 && song.Music == null)
                 {
                     var source = clicks[nextClick % clicks.Length];

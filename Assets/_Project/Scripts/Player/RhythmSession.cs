@@ -70,9 +70,11 @@ namespace StringAsASword.Player
             holdEnds = holdEndTimes == null || holdEndTimes.Length == 0 ? null : (double[])holdEndTimes.Clone();
             Reset();
         }
-        public void Reset()
+        /// <summary>Back to the start of the run, on <paramref name="at"/> when given (else the settings' start cell).</summary>
+        public void Reset(GridPosition? at = null)
         {
-            Position = start; Combo = BestCombo = PerfectCount = GoodCount = MissCount = nextUnresolvedBeat = 0;
+            if (at.HasValue && !board.Contains(at.Value)) throw new ArgumentOutOfRangeException(nameof(at));
+            Position = at ?? start; Combo = BestCombo = PerfectCount = GoodCount = MissCount = nextUnresolvedBeat = 0;
             Gate.Reset();
             Stopped = false;
             AcceptedMoves = AcceptedAttacks = AcceptedGuards = 0;

@@ -25,8 +25,14 @@ namespace StringAsASword.Core
         private PrototypeView view;
         private double previousTime;
         private bool runSaved;
-        // The judge's input sync is fixed when the battle is built; a change in the pause settings needs a fresh scene.
+        // The judge's input sync is fixed when the battle is built (and logged with it). A later change (the pause settings)
+        // is applied by moving the battle's clock instead: the battle runs judgeShift seconds behind the song, so an input
+        // is judged as if the judge had the new sync, and the run still replays from its log as it was played.
         private int inputOffsetMs;
+        private double judgeShift;
+        /// <summary>Song time to the bound battle's time: the input sync changed since the battle was built, in seconds.</summary>
+        public double JudgeShift => judgeShift;
+        private double BattleTime(double songTime) => songTime - judgeShift;
         public SongDefinition Song => song;
         public IBeatTimeline Timeline { get; private set; }
         public RhythmSession Session { get; private set; }
@@ -41,7 +47,8 @@ namespace StringAsASword.Core
         public double SongTime => clock?.SongTime ?? 0;
         public int CurrentBeat { get; private set; } = -1;
         public int SessionId { get; private set; }
-        public double VisualOffset => song.VisualOffset + GameFlow.VisualOffsetMs / 1000.0;
+        // The player's 음악 싱크 보정 moves the music (ScheduledSongAudio), not the notes: only the song's own offset is here.
+        public double VisualOffset => song.VisualOffset;
         /// <summary>Song time at which the finale hands over to the epilogue: just after the last note (or its hold) ends.</summary>
         public double FinaleEndTime { get; private set; }
         /// <summary>Song time of the finishing triplet's last strike: the king falls and the board is free to walk.</summary>
@@ -218,7 +225,7 @@ namespace StringAsASword.Core
             Bind(tutorialBattle, tutorialTimeline);
             CurrentBeat = -1; SessionId++; runSaved = true; ResumeAt = CountdownEnd = double.NegativeInfinity; tutorialHandover = -1;
             Battle.Reset(SessionId, stage.NoiseSeed);
-            Battle.Invincible = true;
+            Battle.Invincible = true; ApplyInputSync();
             clock.StartAt(startDsp + TutorialDirector.LeadBeats * Timeline.SecondsPerBeat);
             previousTime = SongTime;
             State = PrototypeState.Tutorial; view.ResetFeedback();
@@ -243,9 +250,14 @@ namespace StringAsASword.Core
         public void FinishTutorial(double downbeatDsp)
         {
             if (State != PrototypeState.Tutorial || !InTutorialBattle) return;
+            // The knight stays where the tutorial left it, so the song does not open with it jumping to the start cell.
+            var knight = Battle.Session.Position;
             Bind(mainBattle, mainTimeline);
             CurrentBeat = -1; runSaved = false; ResumeAt = CountdownEnd = double.NegativeInfinity;
-            Battle.Reset(SessionId, stage.NoiseSeed);
+            Battle.Reset(SessionId, stage.NoiseSeed, knight);
+            // Bind reset the visuals while the song's battle still stood on its old cell (g1), snapping the knight there;
+            // set them again from the carried-over cell so nothing moves.
+            view.ResetFeedback();
             ApplySwitches();
             clock.StartAt(downbeatDsp - IntroTimeline.HandoverSongTime(Timeline));
             previousTime = SongTime; input.Clear();
@@ -280,10 +292,11 @@ namespace StringAsASword.Core
             if (from > 0)
             {
                 // The skipped notes pass unplayed and unhurt, so the attacks, the noise and the board are where the song is.
-                Battle.Invincible = true; Battle.Advance(from);
+                ApplyInputSync(); Battle.Invincible = true; Battle.Advance(BattleTime(from));
                 clock.Start(.30 - from);
             }
-            else clock.Start(.30 + song.AudioStartOffset);
+            // Music played earlier by the sync setting still starts from its first sample, in good time.
+            else clock.Start(.30 + song.AudioStartOffset + System.Math.Max(0, -GameFlow.MusicSyncSeconds));
             ApplySwitches();
             previousTime = SongTime;
             State = PrototypeState.Playing; view.ResetFeedback();
@@ -309,7 +322,7 @@ namespace StringAsASword.Core
             Battle.Reset(SessionId, stage.NoiseSeed);
             Battle.SkipToPhase(4);
             double from = System.Math.Max(0, Timeline.TimeOf(settings.FinishNote) - DevEndingLeadSeconds);
-            Battle.Invincible = true; Battle.Advance(from);
+            ApplyInputSync(); Battle.Invincible = true; Battle.Advance(BattleTime(from));
             Battle.DevPrimeFinishingBlow();
             clock.Start(.30 - from);
             ApplySwitches();
@@ -355,17 +368,19 @@ namespace StringAsASword.Core
             audioPlayer.Begin(song, clock, Timeline);
             audioPlayer.ScheduleCountdown(CountdownEnd - rewind, song.CountInBeats, beat);
         }
-        /// <summary>Game over "첫 수부터": a fresh battle, in a fresh scene when the input sync changed since this one was built.</summary>
+        /// <summary>Game over "첫 수부터": a fresh battle (with the input sync as saved now).</summary>
         public void RestartFromMenu()
         {
-            if (inputOffsetMs != GameFlow.InputOffsetMs && GameFlow.HasMenu) { SaveRun("Restarted"); GameFlow.StartBattle(); return; }
             StartSession();
         }
-        /// <summary>The pause settings closed: apply what can change mid-battle (developer switches, difficulty; volume and sync apply on resume).</summary>
+        /// <summary>The pause settings closed: apply what can change mid-battle (developer switches, difficulty, input sync; volume and music sync apply on resume).</summary>
         public void ApplySettings() => ApplySwitches();
-        /// <summary>The run's switches from the saved settings: the developer switches and the difficulty.</summary>
+        /// <summary>The input sync as saved now, against the one the battle was built with.</summary>
+        private void ApplyInputSync() => judgeShift = (GameFlow.InputOffsetMs - inputOffsetMs) / 1000.0;
+        /// <summary>The run's switches from the saved settings: the developer switches, the difficulty and the input sync.</summary>
         private void ApplySwitches()
         {
+            ApplyInputSync();
             Battle.Invincible = GameFlow.Invincible; Battle.IgnoreBossHp = GameFlow.BossHpOff;
             Battle.HealOnNoise = GameFlow.Difficulty == GameDifficulty.Easy;
 #if UNITY_EDITOR
@@ -515,12 +530,12 @@ namespace StringAsASword.Core
             if (time < -song.GoodWindow + song.InputOffset) return;
             // After a resume the rewound notes are already judged.
             if (time < ResumeAt - song.GoodWindow) return;
-            Battle.Request(request.Kind, request.Direction, time);
+            Battle.Request(request.Kind, request.Direction, BattleTime(time));
         }
         private void OnRelease(PlayerInputAdapter.TimedAction request)
         {
             if (!clock.Running || State == PrototypeState.Finale || State == PrototypeState.Epilogue || State == PrototypeState.Prologue) return;
-            Battle.Release(request.Kind, request.Direction, clock.ToSongTime(request.DspTime));
+            Battle.Release(request.Kind, request.Direction, BattleTime(clock.ToSongTime(request.DspTime)));
         }
         private void Update()
         {
@@ -538,10 +553,10 @@ namespace StringAsASword.Core
                     StopTutorial(); input.Clear(); previousTime = SongTime; State = PrototypeState.Playing;
                 }
 #if UNITY_EDITOR
-                StepAutoPlay(time);
+                StepAutoPlay(BattleTime(time));
 #endif
                 audioPlayer.Schedule();
-                Battle.Advance(time);
+                Battle.Advance(BattleTime(time));
                 if (State == PrototypeState.Finale && time >= FinaleEndTime)
                 { State = PrototypeState.Epilogue; EpilogueStarted?.Invoke(); }
                 else if (Battle.Outcome == BattleOutcome.Won && Battle.Settings.HasFinale && (State == PrototypeState.Playing || State == PrototypeState.CountIn))

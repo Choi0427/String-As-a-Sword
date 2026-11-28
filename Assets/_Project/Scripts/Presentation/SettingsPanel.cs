@@ -106,8 +106,8 @@ namespace StringAsASword.Presentation
             {
                 case VolumeRow: GameFlow.MusicVolume = Mathf.Clamp(VolumePercent + direction * VolumeStep, 0, 100) / 100f; break;
                 case InputRow: GameFlow.InputOffsetMs += direction * OffsetStep; break;
-                // 늦춤 plays the music later against the notes: the notes are drawn earlier.
-                case MusicRow: GameFlow.VisualOffsetMs -= direction * OffsetStep; break;
+                // 늦춤 plays the music later against the notes and the judgement.
+                case MusicRow: GameFlow.MusicSyncMs += direction * OffsetStep; break;
                 case DifficultyRow: GameFlow.Difficulty = direction < 0 ? GameDifficulty.Easy : GameDifficulty.Hard; break;
             }
             refresh();
@@ -141,8 +141,8 @@ namespace StringAsASword.Presentation
             }
         }
         private static int VolumePercent => Mathf.RoundToInt(GameFlow.MusicVolume * 100);
-        /// <summary>음악 싱크 보정 in milliseconds: + plays the music later. It is the old visual offset, sign flipped.</summary>
-        public static int MusicSyncMs => -GameFlow.VisualOffsetMs;
+        /// <summary>음악 싱크 보정 in milliseconds: + plays the music later.</summary>
+        public static int MusicSyncMs => GameFlow.MusicSyncMs;
         public static string Ms(int value) => value == 0 ? "0 ms" : (value < 0 ? "- " : "+ ") + Math.Abs(value) + " ms";
 
         private void Update()

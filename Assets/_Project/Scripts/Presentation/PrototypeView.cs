@@ -57,11 +57,14 @@ namespace StringAsASword.Presentation
         public RectTransform ContentRect => root;
         /// <summary>The board view's rect on the canvas (the board render texture is shown here).</summary>
         public RectTransform BoardViewRect => boardRect;
+        /// <summary>Same frame as <see cref="BoardViewRect"/>, drawn over the battle HUD (the grade text included).</summary>
+        public RectTransform BoardOverlayRect => boardOverlay != null ? boardOverlay : boardRect;
         /// <summary>The two judge lines where the lanes meet the board's sides (left, right).</summary>
         public System.Collections.Generic.IReadOnlyList<UnityEngine.UI.Image> JudgeLines => judgeLines;
         public TMP_FontAsset LatinFont => art.font != null ? art.font : font;
         private PrototypeGame game;
         private RectTransform root;
+        private RectTransform boardOverlay;
         private TMP_Text countIn, devLabel;
         private int countInShown = -1;
         private GameObject overlay;
@@ -350,8 +353,13 @@ namespace StringAsASword.Presentation
         }
         // Over the right-hand strings, built after the notes so it reads above them. Chakra Petch, like HIT / BLOCK.
         private void BuildJudgementLabel(float judgeX, float staffTop)
-            => judgementLabel = new JudgementLabel(root, game, judgeX, Mathf.Min(ScreenEdge, 800), staffTop, 800,
+        {
+            judgementLabel = new JudgementLabel(root, game, judgeX, Mathf.Min(ScreenEdge, 800), staffTop, 800,
                 art.outcomeFont != null ? art.outcomeFont : LatinFont);
+            // In the board's own frame (it follows the board each frame) but built after the grade, so cards placed on the
+            // board (the tutorial's key prompts) draw over PERFECT / GOOD / MISS instead of under it.
+            boardOverlay = MakeRect(root, "Board Overlay", boardRect.anchoredPosition, BoardSize);
+        }
         // Under the notes, over the lanes.
         private void BuildResonanceHud()
         {
@@ -499,6 +507,7 @@ namespace StringAsASword.Presentation
             judgeAge+=Time.unscaledDeltaTime;
             boardWorld.Render();
             if (judgeRims != null) judgeRims.anchoredPosition = boardRect.anchoredPosition;
+            if (boardOverlay != null) boardOverlay.anchoredPosition = boardRect.anchoredPosition;
             RenderTelegraphs();
             RenderOutcome();
             timingHint.Render();

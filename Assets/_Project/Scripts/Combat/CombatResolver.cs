@@ -22,7 +22,8 @@ namespace StringAsASword.Combat
             pendingBeat = action.Timing.BeatId;
             pendingSegment = health.ActiveSegment;
             pendingDamage = attacks.DamageRequested(action, damage);
-            // Resonance decides what an in-range attack is worth: nothing without it, more for a Perfect.
+            // Resonance decides what an in-range attack is worth: nothing without it, the stage's Perfect / Good damage
+            // within it (battle-11 sets both to 2 on purpose; a Perfect on the last note adds the cadence bonus).
             if (resonance != null && pendingDamage > 0)
                 pendingDamage = resonance.Strike(pendingBeat, action.Timing.Grade == Judgement.Perfect, pendingDamage);
         }

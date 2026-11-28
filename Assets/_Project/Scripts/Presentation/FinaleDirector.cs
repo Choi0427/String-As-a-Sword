@@ -41,6 +41,7 @@ namespace StringAsASword.Presentation
         private float endingAge = -1;
         private AudioSource noiseSource, boomSource;
         private AudioClip noiseClip;
+        private Material noiseMaterial;
         private float flashAge = 10, epilogueAge, exitAge = -1;
         private int lastFinishHit = -1, checkedSession = -1;
         private Vector3 roam, noiseAt;
@@ -66,6 +67,14 @@ namespace StringAsASword.Presentation
             whiteCover = FullScreen("White World", Color.white);
             epilogueView = PrototypeView.MakeRect(layer, "White World View", Vector2.zero, new Vector2(1080, 990)).gameObject.AddComponent<UnityEngine.UI.RawImage>();
             epilogueView.texture = board.Texture; epilogueView.raycastTarget = false;
+            // The floating noise is drawn on its own layer the board camera skips (its overlay sits in the battle HUD,
+            // under this layer's white), so the white world lays that view over its own copy of the board.
+            var noiseRect = PrototypeView.MakeRect((RectTransform)epilogueView.transform, "White World Noise", Vector2.zero, Vector2.zero);
+            Stretch(noiseRect);
+            var noiseView = noiseRect.gameObject.AddComponent<UnityEngine.UI.RawImage>();
+            noiseView.texture = board.NoiseTexture; noiseView.raycastTarget = false;
+            var noiseShader = Shader.Find("StringAsASword/UI/NoiseOverlay");
+            if (noiseShader != null) { noiseMaterial = new Material(noiseShader) { name = "White World Noise" }; noiseView.material = noiseMaterial; }
             // The light that covers the screen grows out of the hole like a sun seen through a lens:
             // an uneven core, a soft halo, and rays of different lengths and widths at uneven angles.
             const int size = 256; const float half = (size - 1) / 2f;
@@ -235,6 +244,9 @@ namespace StringAsASword.Presentation
                 roam += new Vector3(move.x, 0, move.y) * RoamSpeed * dt;
                 roam.x = Mathf.Clamp(roam.x, -RoamBounds, RoamBounds); roam.z = Mathf.Clamp(roam.z, -RoamBounds, RoamBounds);
                 board.PlayerTransform.localPosition = new Vector3(roam.x, .08f * Mathf.Sin(Time.unscaledTime * 2.2f), roam.z);
+                // Wherever it goes, the knight keeps looking at the noise (its front is +z at no turn).
+                Vector3 toNoise = new Vector3(noiseAt.x - roam.x, 0, noiseAt.z - roam.z);
+                if (toNoise.sqrMagnitude > 1e-6f) board.PlayerTransform.localRotation = Quaternion.LookRotation(toNoise);
             }
             if (entered && !touched)
             {
@@ -299,7 +311,11 @@ namespace StringAsASword.Presentation
             var image = rect.gameObject.AddComponent<UnityEngine.UI.Image>(); image.color = color; image.raycastTarget = false;
             return image;
         }
-        private void OnDestroy() { if (noiseClip != null) Destroy(noiseClip); if (bloomTexture != null) Destroy(bloomTexture); }
+        private void OnDestroy()
+        {
+            if (noiseClip != null) Destroy(noiseClip); if (bloomTexture != null) Destroy(bloomTexture);
+            if (noiseMaterial != null) Destroy(noiseMaterial);
+        }
         private static void Stretch(RectTransform rect) { rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.sizeDelta = Vector2.zero; }
         private static void SetAlpha(UnityEngine.UI.Graphic g, float alpha) { var c = g.color; c.a = alpha; g.color = c; }
     }

@@ -16,7 +16,7 @@ namespace StringAsASword.Core
     {
         public const string MenuScene = "MainMenu", BattleScene = "RhythmPrototype";
         private const string ClearedKey = "StringAsASword.Cleared", VolumeKey = "StringAsASword.MusicVolume",
-            InputKey = "StringAsASword.InputOffsetMs", VisualKey = "StringAsASword.VisualOffsetMs", DevKey = "StringAsASword.DevMode",
+            InputKey = "StringAsASword.InputOffsetMs", VisualKey = "StringAsASword.VisualOffsetMs", MusicSyncKey = "StringAsASword.MusicSyncMs", DevKey = "StringAsASword.DevMode",
             HpStyleKey = "StringAsASword.PlayerHpStyle", DifficultyKey = "StringAsASword.Difficulty";
 
         /// <summary>Set by the menu so the battle starts its count-in without the ready overlay.</summary>
@@ -43,12 +43,26 @@ namespace StringAsASword.Core
             get => Mathf.Clamp(PlayerPrefs.GetInt(InputKey, 0), -200, 200);
             set { PlayerPrefs.SetInt(InputKey, Mathf.Clamp(value, -200, 200)); PlayerPrefs.Save(); }
         }
-        /// <summary>Added to the song's visual offset (note display sync), in milliseconds.</summary>
-        public static int VisualOffsetMs
+        /// <summary>
+        /// 음악 싱크 보정, in milliseconds: + plays the song's music later (− earlier) against the notes and the judgement,
+        /// which stay where they are. A value saved by an older build as a note display offset (VisualKey, the same
+        /// setting with its sign flipped) is carried over once.
+        /// </summary>
+        public static int MusicSyncMs
         {
-            get => Mathf.Clamp(PlayerPrefs.GetInt(VisualKey, 0), -200, 200);
-            set { PlayerPrefs.SetInt(VisualKey, Mathf.Clamp(value, -200, 200)); PlayerPrefs.Save(); }
+            get
+            {
+                if (!PlayerPrefs.HasKey(MusicSyncKey) && PlayerPrefs.HasKey(VisualKey))
+                {
+                    PlayerPrefs.SetInt(MusicSyncKey, Mathf.Clamp(-PlayerPrefs.GetInt(VisualKey, 0), -200, 200));
+                    PlayerPrefs.DeleteKey(VisualKey); PlayerPrefs.Save();
+                }
+                return Mathf.Clamp(PlayerPrefs.GetInt(MusicSyncKey, 0), -200, 200);
+            }
+            set { PlayerPrefs.SetInt(MusicSyncKey, Mathf.Clamp(value, -200, 200)); PlayerPrefs.DeleteKey(VisualKey); PlayerPrefs.Save(); }
         }
+        /// <summary><see cref="MusicSyncMs"/> in seconds.</summary>
+        public static double MusicSyncSeconds => MusicSyncMs / 1000.0;
 
         /// <summary>
         /// Developer mode (saved; Shift+D in the settings): shows the phase and invincibility switches under the settings card

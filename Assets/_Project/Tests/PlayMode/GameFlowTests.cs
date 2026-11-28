@@ -90,11 +90,11 @@ namespace StringAsASword.Tests
         }
         [UnityTest] public IEnumerator SettingsFollowTheFigmaCardAndStepTheSavedValues()
         {
-            float volume = GameFlow.MusicVolume; int input = GameFlow.InputOffsetMs, visual = GameFlow.VisualOffsetMs;
+            float volume = GameFlow.MusicVolume; int input = GameFlow.InputOffsetMs, visual = GameFlow.MusicSyncMs;
             var difficulty = GameFlow.Difficulty; bool dev = GameFlow.DevMode;
             try
             {
-                GameFlow.MusicVolume = .8f; GameFlow.InputOffsetMs = 0; GameFlow.VisualOffsetMs = 0;
+                GameFlow.MusicVolume = .8f; GameFlow.InputOffsetMs = 0; GameFlow.MusicSyncMs = 0;
                 GameFlow.Difficulty = GameDifficulty.Hard; GameFlow.DevMode = false;
                 yield return LoadAndWait(GameFlow.MenuScene);
                 var menu = Object.FindAnyObjectByType<MainMenuView>();
@@ -124,7 +124,7 @@ namespace StringAsASword.Tests
                 Assert.That(Value("입력 판정 보정").text, Is.EqualTo("- 1 ms"));
                 settings.Step(SettingsPanel.MusicRow, 1);
                 Assert.That(SettingsPanel.MusicSyncMs, Is.EqualTo(SettingsPanel.OffsetStep), "늦춤 plays the music later...");
-                Assert.That(GameFlow.VisualOffsetMs, Is.EqualTo(-SettingsPanel.OffsetStep), "...so the notes are drawn earlier.");
+                Assert.That(GameFlow.MusicSyncMs, Is.EqualTo(SettingsPanel.OffsetStep), "...it is the saved music sync itself.");
                 Assert.That(Value("음악 싱크 보정").text, Is.EqualTo("+ 1 ms"));
                 settings.Select(SettingsPanel.DifficultyRow);
                 yield return Press(Key.A);
@@ -143,7 +143,7 @@ namespace StringAsASword.Tests
             }
             finally
             {
-                GameFlow.MusicVolume = volume; GameFlow.InputOffsetMs = input; GameFlow.VisualOffsetMs = visual;
+                GameFlow.MusicVolume = volume; GameFlow.InputOffsetMs = input; GameFlow.MusicSyncMs = visual;
                 GameFlow.Difficulty = difficulty; GameFlow.DevMode = dev;
             }
         }

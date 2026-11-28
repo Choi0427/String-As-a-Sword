@@ -85,8 +85,16 @@ namespace StringAsASword.Tests
             var content = game.View.ContentRect.GetComponent<CanvasGroup>();
             double closingAt = -1, liftAt = -1;
             bool boundChecked = false;
+            var tutorialCell = game.Session.Position;
             while (game.State != PrototypeState.Playing && Time.realtimeSinceStartup < deadline)
             {
+                if (game.InTutorialBattle) tutorialCell = game.Session.Position;
+                else
+                {
+                    Vector3 drawn = game.View.BoardWorld.PlayerTransform.localPosition, cell = BoardWorldPresenter.CellPosition(tutorialCell);
+                    Assert.That(new Vector2(drawn.x - cell.x, drawn.z - cell.z).magnitude, Is.LessThan(.01f),
+                        "the knight does not move when the song's battle is bound");
+                }
                 var box = tutorial.Letterbox;
                 if (closingAt < 0 && box.Subtitle == closing)
                 {
@@ -108,7 +116,7 @@ namespace StringAsASword.Tests
             Assert.That(liftAt - closingAt, Is.InRange(2.8, 3.5), "the letterbox lifts three seconds after the closing line");
             Assert.That(boundChecked);
             Assert.That(game.InTutorialBattle, Is.False);
-            Assert.That(game.Session.Position, Is.EqualTo(new GridPosition(6, 0)), "the song's battle starts fresh on g1");
+            Assert.That(game.Session.Position, Is.EqualTo(tutorialCell), "the song's battle starts where the tutorial left the knight");
             Assert.That(game.Health.TotalHp, Is.EqualTo(game.Stage.HealthSegments.Sum()));
             Assert.That(game.SongTime, Is.EqualTo(IntroTimeline.HandoverSongTime(game.Timeline)).Within(.15));
             Assert.That(tutorial.Playing, Is.False);

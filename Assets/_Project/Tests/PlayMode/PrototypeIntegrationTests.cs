@@ -97,6 +97,36 @@ namespace StringAsASword.Tests
             Assert.That(game.Session.PerfectCount,Is.EqualTo(4));
             LogAssert.NoUnexpectedReceived();
         }
+        [UnityTest] public IEnumerator InputSyncChangedWhilePausedAppliesOnResume()
+        {
+            int saved = GameFlow.InputOffsetMs;
+            try
+            {
+                game.StartSession();
+                yield return UntilSongTime(FirstNote + .3);
+                game.PauseSession();
+                // The player presses 100 ms late: 입력 판정 보정 +100 ms judges those presses on the beat.
+                GameFlow.InputOffsetMs = saved + 100;
+                game.ApplySettings();
+                game.ResumeSession();
+                Assert.That(game.JudgeShift, Is.EqualTo(.1).Within(1e-9));
+                double resumeAt = game.ResumeAt;
+                int note = game.Timeline.NearestBeat(resumeAt) + 2;
+                double press = game.Timeline.TimeOf(note) + game.Battle.Settings.InputOffset + .1;
+                yield return UntilSongTime(press - .02, 12);
+                var position = game.Session.Position;
+                Queue(Key.W, press, true);
+                yield return UntilSongTime(press + .05); Queue(Key.W, game.SongTime, false);
+                yield return UntilSongTime(press + .3);
+                var record = game.Battle.Records.Find(r => r.noteIndex == note);
+                Assert.That(record, Is.Not.Null);
+                Assert.That(record.category, Is.EqualTo("Move"));
+                Assert.That(record.judgement, Is.EqualTo("Perfect"), "A press 100 ms late is on the beat with the new sync.");
+                Assert.That(game.Session.Position, Is.EqualTo(position.Offset(0, 1)));
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally { GameFlow.InputOffsetMs = saved; }
+        }
         [UnityTest] public IEnumerator SimultaneousKeysUseOneActionAndPauseRestartClearsSession()
         {
             InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Space));

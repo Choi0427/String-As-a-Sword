@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using StringAsASword.Board;
 using StringAsASword.Combat;
+using StringAsASword.Rhythm;
 
 namespace StringAsASword.Tests
 {
@@ -49,6 +50,46 @@ namespace StringAsASword.Tests
             system.Changed += (type, attack) => { if (type == "publish") impacts.Add(attack.ImpactNote); };
             for (int closed = -1; closed < Notes; closed++) { system.Resolve(closed); system.Publish(closed, Player, Notes, false); }
             Assert.That(impacts, Is.EqualTo(new[] { 35 }), "First impact at 31 is pushed past the fast notes 30..33, then needs two clean warning notes.");
+        }
+        // A sixteenth after a beat: 172 ms apart at 87 BPM, closer than two 140 ms Good windows.
+        private static BattleSettings Sixteenths()
+        {
+            double beat = 60.0 / 87;
+            return new BattleSettings { Bpm = 87, NoteCount = 4, ChartId = "x", Patterns = new PatternDefinition[0],
+                NoteTimes = new[] { 1.0, 1 + beat, 1 + beat * 1.25, 1 + beat * 2.25 } };
+        }
+        [Test] public void AnEarlySixteenthDoesNotMissThePreviousNoteOrLoseEitherAction([Values(.035, .06, .08)] double early)
+        {
+            var settings = Sixteenths();
+            var battle = new BattleSession(settings, 1);
+            int missed = 0; battle.Session.NoteMissed += _ => missed++;
+            var t = settings.NoteTimes;
+            Assert.That(battle.Request(StringAsASword.Player.PlayerActionKind.Move, MoveDirection.Up, t[1]).Accepted);
+            var second = battle.Request(StringAsASword.Player.PlayerActionKind.Guard, MoveDirection.Up, t[2] - early);
+            Assert.That(second.Accepted && second.Timing.BeatId == 2, "The early press is judged on the sixteenth.");
+            battle.Advance(t[3] - .3);
+            Assert.That(missed, Is.EqualTo(1), "Only note 0, never pressed, is a Miss.");
+            Assert.That(battle.Records[1].category, Is.EqualTo("Move"));
+            Assert.That(battle.Records[2].category, Is.EqualTo("Guard"));
+            Assert.That(battle.Session.Combo, Is.EqualTo(2));
+        }
+        [Test] public void BothAttacksOfASixteenthPairResolve()
+        {
+            var settings = Sixteenths(); settings.StartY = 7; // top row: attacks land (resonance off, 1 each)
+            var battle = new BattleSession(settings, 1);
+            var t = settings.NoteTimes;
+            battle.Request(StringAsASword.Player.PlayerActionKind.Attack, MoveDirection.Up, t[1]);
+            battle.Request(StringAsASword.Player.PlayerActionKind.Attack, MoveDirection.Up, t[2] - .06);
+            battle.Advance(t[3] - .3);
+            Assert.That(battle.Records[1].damage + battle.Records[2].damage, Is.EqualTo(2));
+        }
+        [Test] public void ANoteClosesHalfwayToACloseNextNoteAndGoodLateOtherwise()
+        {
+            var settings = Sixteenths();
+            var judge = new RhythmJudge(settings.CreateTimeline(), .07, .14);
+            var t = settings.NoteTimes;
+            Assert.That(judge.CloseTime(1), Is.EqualTo((t[1] + t[2]) / 2).Within(1e-9));
+            Assert.That(judge.CloseTime(2), Is.EqualTo(t[2] + .14).Within(1e-9));
         }
         [Test] public void SettingsMarkOnlySubBeatGapsAsFast()
         {

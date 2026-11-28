@@ -94,7 +94,7 @@ namespace StringAsASword.Presentation
             var text = UiFonts.Korean(art.screenFont != null ? art.screenFont : art.menuFont, view.LatinFont);
             letterbox = new Letterbox(view.CanvasRect, "Tutorial Letterbox", text, art.skipKeyIcon);
             // The keys are cut from the HUD's key guide (WASD as its ㅗ cluster), so the cards teach the guide the song shows.
-            card = new KeyPromptCard(view.BoardViewRect, "Tutorial Card", art, view.LatinFont, 72, 34, 30, art.keyGuide);
+            card = new KeyPromptCard(view.BoardOverlayRect,"Tutorial Card", art, view.LatinFont, 72, 34, 30, art.keyGuide);
             for (int i = 0; i < 8; i++)
             {
                 var source = gameObject.AddComponent<AudioSource>();
@@ -244,15 +244,14 @@ namespace StringAsASword.Presentation
             RenderCard(beat);
             if (view.Screens != null) view.Screens.KeyGuideAlpha = 0;
         }
-        // The song's battle is bound on finishBeat, in full view: the lanes are empty by then and the knight is lifted back to
-        // its start cell over a beat, like a piece set up again. The song starts on handoverBeat.
+        // The song's battle is bound on finishBeat, in full view: the lanes are empty by then and the knight stays on the cell
+        // the tutorial left it on (PrototypeGame.FinishTutorial). The song starts on handoverBeat.
         private void Finish(double beat)
         {
             if (!handedOver && beat >= finishBeat)
             {
                 handedOver = true;
                 Unsubscribe();
-                view.BoardWorld.LiftNextMove((float)spb);
                 game.FinishTutorial(origin + handoverBeat * spb);
             }
         }

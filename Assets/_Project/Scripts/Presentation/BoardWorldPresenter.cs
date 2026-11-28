@@ -149,6 +149,8 @@ namespace StringAsASword.Presentation
         private const int NoiseLayer = 30;
         private Camera noiseCamera;
         private RenderTexture noiseTexture;
+        /// <summary>The noise layer's own view (same size and camera as <see cref="Texture"/>), to lay over any copy of the board view.</summary>
+        public RenderTexture NoiseTexture => noiseTexture;
         private UnityEngine.UI.RawImage boardOutput, noiseOverlay;
 
         public void Initialize(PrototypeGame owner, UnityEngine.UI.RawImage output, Material template, ArtSet artSet)

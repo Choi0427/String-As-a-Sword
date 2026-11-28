@@ -120,10 +120,16 @@ namespace StringAsASword.Combat
             Noise.SpawnStatus += (reason, beat) => Events.Add(new BattleEvent { type = "noise-" + reason, musicBeat = beat, noteIndex = LastClosedNote, phase = Phases.PhaseId });
             Reset(1, seed);
         }
-        public void Reset(int sessionId, int seed)
+        /// <summary>The cell this run started on: the settings' start, or the one <see cref="Reset"/> was given.</summary>
+        public GridPosition StartPosition { get; private set; }
+        /// <summary>True when this run started on a cell other than the settings' (the knight carried over from the tutorial).</summary>
+        public bool CustomStart { get; private set; }
+        /// <param name="start">Where the knight starts; null for the settings' start cell.</param>
+        public void Reset(int sessionId, int seed, GridPosition? start = null)
         {
             Seed = seed; Records.Clear(); Events.Clear(); Inputs.Clear(); accepted = null;
-            Session.Reset(); music.Reset(); Combat.Reset(); Resonance.Reset(); Phases.Reset(sessionId, seed);
+            Session.Reset(start); music.Reset();
+            StartPosition = Session.Position; CustomStart = start.HasValue; Combat.Reset(); Resonance.Reset(); Phases.Reset(sessionId, seed);
             PlayerHp = Settings.PlayerMaxHp; Outcome = BattleOutcome.Running;
             KingStunned = false; StunnedNote = -1;
             LastClosedNote = CurrentMusicBeat = -1; advancedTime = double.NegativeInfinity; before = Session.Position;

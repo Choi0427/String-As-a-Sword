@@ -37,7 +37,16 @@ namespace StringAsASword.Rhythm
                 : distance <= PerfectWindow + 1e-9 ? Judgement.Perfect : Judgement.Good;
             return new TimingResult(beat, error, grade);
         }
-        public double CloseTime(int beat) => timeline.TimeOf(beat) + GoodWindow + inputOffset;
+        /// <summary>
+        /// A note closes Good-window late, or halfway to the next note when that comes sooner (a sixteenth on an authored
+        /// chart). Past the halfway point an input belongs to the next note (NearestBeat), so closing there means no input
+        /// for the next note is ever taken while this one is still open.
+        /// </summary>
+        public double CloseTime(int beat)
+        {
+            double time = timeline.TimeOf(beat), half = (timeline.TimeOf(beat + 1) - time) * .5;
+            return time + Math.Min(GoodWindow, half) + inputOffset;
+        }
         /// <summary>Judges a hold release against its end time; earlier than the Good window is a Miss.</summary>
         public TimingResult EvaluateRelease(int beat, double rawSongTime, double endTime)
         {
