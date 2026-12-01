@@ -58,11 +58,12 @@ namespace StringAsASword.Tests
             Assert.That(Card(TutorialStep.Strike, true, 8), Is.EqualTo("[J] 공명 1/8"));
             Assert.That(Card(TutorialStep.Strike, true, 1), Is.EqualTo("[J] 공명 8/8"));
             StringAssert.Contains("박자에 맞춰야지만", TutorialSteps.Guide(TutorialStep.Move));
+            StringAssert.EndsWith("WASD로 이동, J로 공격, K로 방어 하세요.", TutorialSteps.Guide(TutorialStep.Move));
             StringAssert.Contains("K로 방어가 가능합니다", TutorialSteps.Guide(TutorialStep.Attack));
             StringAssert.Contains("빗금 패턴은 방어가 불가능합니다", TutorialSteps.Guide(TutorialStep.Slash));
             StringAssert.Contains("주선율", TutorialSteps.Guide(TutorialStep.Noise));
             StringAssert.Contains("8번", TutorialSteps.Guide(TutorialStep.Strike));
-            Assert.That(TutorialSteps.Guide(TutorialStep.Done), Is.EqualTo("판을 벗어나세요."));
+            Assert.That(TutorialSteps.Guide(TutorialStep.Done), Is.EqualTo("시스템을 상징하는 왕관을 파괴하고 판을 벗어나세요."));
         }
 
         [Test] public void TheClockDiesAwayFromTheEndToTheSongsStart()

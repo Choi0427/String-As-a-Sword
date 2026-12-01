@@ -69,12 +69,12 @@ namespace StringAsASword.Presentation
         {
             switch (step)
             {
-                case TutorialStep.Move: return "판 위에 말들은 박자에 맞춰야지만 행동할 수 있습니다. 판정선에 노트가 닿았을 때 WASD, J, K로 이동, 공격, 방어하세요.";
+                case TutorialStep.Move: return "판 위에 말들은 박자에 맞춰야지만 행동할 수 있습니다. 판정선에 노트가 닿았을 때 WASD로 이동, J로 공격, K로 방어 하세요.";
                 case TutorialStep.Attack: return "보스의 공격은 K로 방어가 가능합니다. 방어를 통해 위치를 지키거나, 회피와 동시에 공격에 유리한 위치를 선점하세요.";
                 case TutorialStep.Slash: return "빗금 패턴은 방어가 불가능합니다. WASD로 회피하세요.";
                 case TutorialStep.Noise: return "왕의 주선율에서 벗어난 소리가 잡음입니다. 잡음을 밟으면 현이 울리고, 울리는 현만이 왕에게 닿습니다.";
                 case TutorialStep.Strike: return "현이 울리는 동안 맨 윗줄에서 J로 베면 공명이 시작됩니다. 공명이 이어지는 8번의 공격은 강화되어 왕관을 깎습니다.";
-                default: return "판을 벗어나세요.";
+                default: return "시스템을 상징하는 왕관을 파괴하고 판을 벗어나세요.";
             }
         }
     }

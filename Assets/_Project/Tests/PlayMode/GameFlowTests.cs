@@ -314,5 +314,57 @@ namespace StringAsASword.Tests
             Assert.That(GameFlow.ArrivingFromEnding, Is.False);
             LogAssert.NoUnexpectedReceived();
         }
+
+        [UnityTest] public IEnumerator TheWholeKnightStaysInViewAtEveryCornerOfTheWhiteWorld()
+        {
+            yield return LoadAndWait(GameFlow.MenuScene);
+            GameFlow.StartBattle();
+            yield return UntilScene(GameFlow.BattleScene, 10);
+            var game = Object.FindAnyObjectByType<PrototypeGame>();
+            var board = Object.FindAnyObjectByType<BoardWorldPresenter>();
+            var knight = board.PlayerTransform;
+            var director = Object.FindAnyObjectByType<FinaleDirector>();
+            game.JumpToEpilogueForTests();
+            float deadline = Time.realtimeSinceStartup + 10;
+            while (!director.InWhiteWorld && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(director.InWhiteWorld);
+            yield return new WaitForSecondsRealtime(FinaleDirector.RevealSeconds + .1f);
+            var view = GameObject.Find("White World View").GetComponent<RectTransform>();
+            Assert.That((float)board.Texture.width / board.Texture.height, Is.EqualTo(view.rect.width / view.rect.height).Within(.01f), "The knight is not stretched.");
+            // From the corner across from the noise and around the edges, so the path never touches it.
+            int x = director.NoisePosition.x > 0 ? -1 : 1, z = director.NoisePosition.z > 0 ? -1 : 1;
+            var clipped = new List<string>();
+            for (int corner = 0; corner < 4; corner++)
+            {
+                if (corner == 1 || corner == 3) x = -x; else if (corner == 2) z = -z;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(x > 0 ? Key.D : Key.A, z > 0 ? Key.W : Key.S));
+                deadline = Time.realtimeSinceStartup + 8;
+                while ((knight.localPosition.x * x < 4.19f || knight.localPosition.z * z < 4.19f) && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.That(knight.localPosition.x * x, Is.GreaterThan(4.1f)); Assert.That(knight.localPosition.z * z, Is.GreaterThan(4.1f));
+                yield return null;
+                Rect seen = KnightInView(board);
+                if (seen.xMin < 0 || seen.xMax > 1 || seen.yMin < 0 || seen.yMax > 1) clipped.Add($"({x},{z}) {seen.xMin:F3}..{seen.xMax:F3}, {seen.yMin:F3}..{seen.yMax:F3}");
+            }
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState()); yield return null;
+            Assert.That(clipped, Is.Empty, "The view cuts the knight off.");
+            Assert.That(director.EndingPlaying, Is.False);
+        }
+        // Viewport rect (0..1 = in view) of the knight's own boxes.
+        private static Rect KnightInView(BoardWorldPresenter board)
+        {
+            Vector2 min = Vector2.one * float.MaxValue, max = Vector2.one * float.MinValue;
+            foreach (var part in board.PlayerTransform.GetComponentsInChildren<Renderer>())
+            {
+                if (!part.enabled || part.name.Contains("Glow")) continue;
+                var bounds = part.localBounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1));
+                    Vector2 at = board.BoardCamera.WorldToViewportPoint(part.transform.TransformPoint(corner));
+                    min = Vector2.Min(min, at); max = Vector2.Max(max, at);
+                }
+            }
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        }
     }
 }
