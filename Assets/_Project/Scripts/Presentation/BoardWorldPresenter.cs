@@ -743,11 +743,16 @@ namespace StringAsASword.Presentation
         }
         /// <summary>Song end: 0..1, the centre of the board is thrown out and the hole of light opens.</summary>
         public void SetBurst(float progress) { burst = Mathf.Clamp01(progress); SetBreak(BreakStage); }
-        /// <summary>After the burst: nothing but white, the knight, and one noise at the given board position.</summary>
-        public void EnterWhiteWorld(Vector3 noiseAt)
+        // Canvas size of the view the white world is shown in; its render target takes this shape instead of the board view's.
+        private Vector2 whiteWorldView;
+        /// <summary>
+        /// After the burst: nothing but white, the knight, and one noise at the given board position, shown in a view of
+        /// <paramref name="viewSize"/>. Its width only adds to the sides: the field of view is vertical.
+        /// </summary>
+        public void EnterWhiteWorld(Vector3 noiseAt, Vector2 viewSize)
         {
             if (whiteWorld) return;
-            whiteWorld = true; EndingNoiseFade = 1;
+            whiteWorld = true; whiteWorldView = viewSize; EndingNoiseFade = 1;
             foreach (Transform child in world.transform)
             {
                 if (child == player || child.GetComponent<Camera>() != null || child.GetComponent<Light>() != null || !child.gameObject.activeSelf) continue;
@@ -962,7 +967,9 @@ namespace StringAsASword.Presentation
         {
             if (canvas == null) canvas = GetComponentInParent<Canvas>();
             if (canvas == null) return;
-            Vector2 size = ((RectTransform)transform).rect.size * canvas.rootCanvas.scaleFactor;
+            Vector2 size = (whiteWorld ? whiteWorldView : ((RectTransform)transform).rect.size) * canvas.rootCanvas.scaleFactor;
+            // Over the largest target (4K) both sides shrink together, so the knight keeps its shape.
+            if (whiteWorld) size *= Mathf.Min(1, 2560 / Mathf.Max(size.x, size.y));
             int width = Mathf.Clamp(Mathf.RoundToInt(size.x), 256, 2560), height = Mathf.Clamp(Mathf.RoundToInt(size.y), 256, 2560);
             if (width == Texture.width && height == Texture.height) return;
             // The same object is resized, so every view showing it (the epilogue, the verification) keeps working.

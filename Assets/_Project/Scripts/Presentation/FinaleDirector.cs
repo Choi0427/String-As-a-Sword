@@ -21,6 +21,8 @@ namespace StringAsASword.Presentation
         // The solid part of the burst light, as a share of its picture's half size. The rest is halo and rays.
         private const float BloomCore = .2f;
         private const float RoamSpeed = 2.6f, RoamBounds = 4.2f, NoiseCorner = 3.2f;
+        // The camera sees least at the near (bottom) edge: wide enough that the knight is whole at RoamBounds in both corners.
+        private static readonly Vector2 WhiteWorldView = new Vector2(1400, 990);
         // The song plays at 0.03, so the noise stays in the same quiet range.
         private const float NoiseFar = .002f, NoiseNear = .05f, NoiseRange = 7;
         // After the touch: the noise (picture and sound) fades away, white covers everything (the knight too) and stays,
@@ -65,7 +67,7 @@ namespace StringAsASword.Presentation
             Stretch(layer);
             flash = FullScreen("Strike Flash", Color.white);
             whiteCover = FullScreen("White World", Color.white);
-            epilogueView = PrototypeView.MakeRect(layer, "White World View", Vector2.zero, new Vector2(1080, 990)).gameObject.AddComponent<UnityEngine.UI.RawImage>();
+            epilogueView = PrototypeView.MakeRect(layer, "White World View", Vector2.zero, WhiteWorldView).gameObject.AddComponent<UnityEngine.UI.RawImage>();
             epilogueView.texture = board.Texture; epilogueView.raycastTarget = false;
             // The floating noise is drawn on its own layer the board camera skips (its overlay sits in the battle HUD,
             // under this layer's white), so the white world lays that view over its own copy of the board.
@@ -219,7 +221,7 @@ namespace StringAsASword.Presentation
                 if (!entered)
                 {
                     entered = true;
-                    board.EnterWhiteWorld(noiseAt);
+                    board.EnterWhiteWorld(noiseAt, WhiteWorldView);
                     epilogueView.gameObject.SetActive(true); SetAlpha(whiteCover, 1); bloom.gameObject.SetActive(false);
                     game.Audio.SetMusicFade(0);
                     noiseSource.Play();
