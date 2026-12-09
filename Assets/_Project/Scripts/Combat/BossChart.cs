@@ -57,6 +57,11 @@ namespace StringAsASword.Combat
         public int Every { get; }
         public int MinPhase { get; }
         public int Line { get; }
+        /// <summary>`track=L`: the shape follows the player until L notes before each hit, then locks. 0 = placed once at publish.</summary>
+        public int Track { get; }
+        public bool Tracking => Track > 0;
+        /// <summary>The note after whose close hit <paramref name="hit"/> stops following the player.</summary>
+        public int LockNote(int hit) => Note + hit * Every - Track;
         /// <summary>`piece=폰` on the attack line: this attack only. It wins over the shape's piece=.</summary>
         public PieceChoice Piece { get; }
         /// <summary>The note whose close discloses the attack.</summary>
@@ -67,8 +72,8 @@ namespace StringAsASword.Combat
         private List<PieceStrike> strikes;
         /// <summary>Where the piece choice came from, for the report: 자동, 공격 piece= or 모양 piece=.</summary>
         public string PieceSource => Piece.Set ? "공격 piece=" + Piece : Shape.Piece.Set ? "모양 piece=" + Shape.Piece : "자동";
-        public BossChartAttack(int note, BossChartShape shape, int warning, int hits, int every, int minPhase, int line, PieceChoice piece = default)
-        { Note = note; Shape = shape; Warning = warning; Hits = hits; Every = every; MinPhase = minPhase; Line = line; Piece = piece; }
+        public BossChartAttack(int note, BossChartShape shape, int warning, int hits, int every, int minPhase, int line, PieceChoice piece = default, int track = 0)
+        { Note = note; Shape = shape; Warning = warning; Hits = hits; Every = every; MinPhase = minPhase; Line = line; Piece = piece; Track = track; }
         private List<PieceStrike> ResolveStrikes()
         {
             var choice = Piece.Set ? Piece : Shape.Piece;
@@ -90,6 +95,8 @@ namespace StringAsASword.Combat
         private readonly List<BossChartSection> sections = new List<BossChartSection>();
         private readonly Dictionary<string, BossChartShape> shapes = new Dictionary<string, BossChartShape>();
         private readonly List<BossChartAttack> attacks = new List<BossChartAttack>();
+        /// <summary>The one `track=` lock lead: every lock-on locks two notes before its hit, so the player has one rule to learn and exactly two actions to get out.</summary>
+        public const int TrackLead = 2;
         public IReadOnlyList<BossChartSection> Sections => sections;
         public IReadOnlyDictionary<string, BossChartShape> Shapes => shapes;
         /// <summary>Ordered by publish note, then by line.</summary>
@@ -236,7 +243,7 @@ namespace StringAsASword.Combat
         }
         private BossChartAttack ParseAttack(string[] tokens, int line)
         {
-            if (tokens.Length < 3) throw new BossChartException(line, "형식은 '노트 모양 경고 [hits=N every=N] [phase>=N] [piece=기물]'이에요.");
+            if (tokens.Length < 3) throw new BossChartException(line, "형식은 '노트 모양 경고 [hits=N every=N] [phase>=N] [piece=기물] [track=N]'이에요.");
             int note = Int(tokens[0], line, "노트");
             if (note < 0) throw new BossChartException(line, "노트는 0 이상이어야 해요.");
             if (!shapes.TryGetValue(tokens[1], out var shape)) throw new BossChartException(line, $"모르는 모양 '{tokens[1]}'");
@@ -245,6 +252,7 @@ namespace StringAsASword.Combat
                 throw new BossChartException(line, $"경고는 1~{RandomAttackSchedule.WarningCeiling}노트예요: {warning}");
             int hits = 1, every = 1, minPhase = 1;
             var piece = default(PieceChoice);
+            int track = 0; bool trackGiven = false;
             for (int t = 3; t < tokens.Length; t++)
             {
                 string option = tokens[t];
@@ -252,12 +260,19 @@ namespace StringAsASword.Combat
                 else if (option.StartsWith("every=", StringComparison.Ordinal)) every = Int(option.Substring(6), line, "every");
                 else if (option.StartsWith("phase>=", StringComparison.Ordinal)) minPhase = Int(option.Substring(7), line, "phase");
                 else if (option.StartsWith("piece=", StringComparison.Ordinal)) piece = ParsePiece(option.Substring(6), line);
+                else if (option.StartsWith("track=", StringComparison.Ordinal)) { track = Int(option.Substring(6), line, "track"); trackGiven = true; }
                 else throw new BossChartException(line, $"알 수 없는 옵션 '{option}'");
+            }
+            if (trackGiven)
+            {
+                if (track != TrackLead) throw new BossChartException(line, $"track은 {TrackLead}만 써요(타격 {TrackLead}노트 전에 잠겨요): {track}");
+                if (!shape.HasAnchor) throw new BossChartException(line, "track은 anchor가 있는 모양에만 써요.");
+                if (track >= warning) throw new BossChartException(line, $"track은 경고보다 작아야 해요: track={track}, 경고={warning}");
             }
             if (hits < 1 || hits > PatternDefinition.MaxHits) throw new BossChartException(line, $"hits는 1~{PatternDefinition.MaxHits}예요: {hits}");
             if (every < 1 || every > PatternDefinition.MaxHitSpacing) throw new BossChartException(line, $"every는 1~{PatternDefinition.MaxHitSpacing}예요: {every}");
             if (minPhase < 1 || minPhase > 4) throw new BossChartException(line, $"phase는 1~4예요: {minPhase}");
-            return new BossChartAttack(note, shape, warning, hits, every, minPhase, line, piece);
+            return new BossChartAttack(note, shape, warning, hits, every, minPhase, line, piece, track);
         }
     }
 }

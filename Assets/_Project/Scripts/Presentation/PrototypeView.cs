@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using StringAsASword.Combat;
 using StringAsASword.Core;
 using StringAsASword.Player;
@@ -96,6 +97,7 @@ namespace StringAsASword.Presentation
         // Extra thickness of the number itself, in TMP SDF units (0-1).
         private const float DangerDilate = .05f;
         private Material dangerMaterial;
+        // One big label on the middle four cells: the full-board guard cue (K, notes left, a pip per hit) or the ultimatum count.
         private readonly int[] dangerRemaining = new int[64];
         private readonly AttackResponse[] dangerResponses = new AttackResponse[64];
         // Player HP under the knight, one image per HP. Sizes are cell widths, measured from the HUD mockup.
@@ -109,7 +111,7 @@ namespace StringAsASword.Presentation
         private Sprite OnSprite => hpStyle == PlayerHpStyle.Knights ? art.playerHpKnightOn : art.playerHpBarOn;
         private Sprite OffSprite => hpStyle == PlayerHpStyle.Knights ? art.playerHpKnightOff : art.playerHpBarOff;
         // The judge lines stretch up and down on each judgement, further for a better one, then settle back.
-        private float judgeAge = 10, judgePeak;
+        private float judgeAge = 10, judgePeak, judgeFade = .12f;
         private const float JudgeFadeSeconds = .12f;
         /// <summary>Extra vertical length at a Perfect, as a share of the line's own length. Width never changes.</summary>
         private const float JudgeStretch = .18f;
@@ -405,27 +407,36 @@ namespace StringAsASword.Presentation
             Array.Clear(dangerCounts, 0, dangerCounts.Length);
             for (int i = 0; i < 64; i++) { dangerLabels[i].gameObject.SetActive(false); dangerShown[i] = 0; }
             boardWorld.ResetVisuals();
-            ghostStrikeNote = -1;
+            ghostStrikeNote = -1; cadenceShown = false;
             if (bossPortrait != null) bossPortrait.ResetHitFeedback();
             if (bossCrown != null) bossCrown.ResetVisuals();
             resonanceHud.ResetVisuals();
         }
         /// <summary>A strike outside the judged notes (the finale): the judge lines flash as for a Perfect.</summary>
         public void Pulse() => Judge(Judgement.Perfect);
+        /// <summary>A key that did nothing (J off the attack row while the finishing notes wait): the faintest flash.</summary>
+        public void Tap() => Judge(Judgement.Miss);
         public void ShowAction(ActionResult result)
         {
             boardWorld.ShowAction(result);
             if (!result.Accepted) return;
-            Judge(result.Timing.Grade);
-            judgementLabel.Show(result.Timing.Grade);
+            // The cadence fires from inside the battle's own handler, before this one: its bigger flash stands for this hit's.
+            if (cadenceShown) cadenceShown = false; else Judge(result.Timing.Grade, game.Session.PerfectStreak);
+            judgementLabel.Show(result.Timing.Grade, game.Session.PerfectStreak);
             timingHint.Show(result.Timing.Grade, result.Timing.ErrorSeconds);
+        }
+        /// <summary>A finishing strike: the sword swings and the judge lines flash. It is not a judged note, so no grade is written.</summary>
+        public void ShowStrike(ActionResult result)
+        {
+            boardWorld.ShowAction(result);
+            Pulse();
         }
         // Every judged note writes its grade over the right strings. A Good, pressed or released, also gets FAST / SLOW
         // beside the knight. The finale's free strikes (Pulse) are not judged notes, so they write nothing.
         public void ShowHold(TimingResult result)
         {
-            Judge(result.Grade);
-            judgementLabel.Show(result.Grade);
+            Judge(result.Grade, game.Session.PerfectStreak);
+            judgementLabel.Show(result.Grade, game.Session.PerfectStreak);
             timingHint.Show(result.Grade, result.ErrorSeconds);
         }
         public void ShowMiss(int beat)
@@ -434,14 +445,25 @@ namespace StringAsASword.Presentation
             judgementLabel.Show(Judgement.Miss);
         }
         /// <summary>How strongly the judge lines pulse for a judgement: Perfect full, Good about half, Miss faint.</summary>
-        public static float JudgeGlowPeak(Judgement grade) =>
-            grade == Judgement.Perfect ? 1f : grade == Judgement.Good ? .55f : grade == Judgement.Miss ? .25f : 0f;
-        private void Judge(Judgement grade)
+        public static float JudgeGlowPeak(Judgement grade, int perfectStreak = 0) =>
+            grade == Judgement.Perfect ? StreakGlow(perfectStreak) : grade == Judgement.Good ? .55f : grade == Judgement.Miss ? .25f : 0f;
+        /// <summary>A Perfect's glow by streak tier. The pulse only scales the line's stretch, so a peak over 1 reads as longer lines.</summary>
+        public static float StreakGlow(int perfectStreak) => perfectStreak >= 16 ? 1.5f : perfectStreak >= 8 ? 1.3f : perfectStreak >= 4 ? 1.15f : 1f;
+        // A cadence (a Perfect on the 8th resonance note) flashes well past any streak tier and settles more slowly.
+        public const float CadencePeak = 2.4f, CadenceFadeSeconds = .3f;
+        private void Judge(Judgement grade, int perfectStreak = 0)
         {
-            float peak = JudgeGlowPeak(grade);
+            float peak = JudgeGlowPeak(grade, perfectStreak);
             if (peak <= 0) return;
-            judgePeak = peak; judgeAge = 0;
+            judgePeak = peak; judgeAge = 0; judgeFade = JudgeFadeSeconds;
         }
+        /// <summary>The resonance cadence: a bigger, longer judge-line flash. The hit's own label (PERFECT) shows as usual.</summary>
+        public void ShowCadence()
+        {
+            judgePeak = CadencePeak; judgeAge = 0; judgeFade = CadenceFadeSeconds;
+            cadenceShown = true;
+        }
+        private bool cadenceShown;
         public void ShowDamage(int damage)
         {
             // Damage resolves before the current note becomes LastClosedNote.
@@ -514,7 +536,7 @@ namespace StringAsASword.Presentation
             // No glow: each judgement lengthens the lines about their centre, further for a better judgement, and they
             // settle back. On the board's rim the strip grows along the rim's own axis; the prototype bars are upright.
             // Either way the lines keep their width.
-            JudgePulse = judgePeak * Mathf.Exp(-judgeAge / JudgeFadeSeconds);
+            JudgePulse = judgePeak * Mathf.Exp(-judgeAge / judgeFade);
             float stretch = 1 + JudgeStretch * JudgePulse;
             foreach (var line in judgeLines)
             {

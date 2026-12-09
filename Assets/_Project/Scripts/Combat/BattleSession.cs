@@ -66,8 +66,19 @@ namespace StringAsASword.Combat
         public BattleOutcome Outcome { get; private set; }
         public int PlayerHp { get; private set; }
         public int LastClosedNote { get; private set; } = -1;
-        /// <summary>Finale only: the boss HP is empty and the king no longer attacks.</summary>
+        /// <summary>Finale only: the boss HP is empty. The king is desperate: it keeps attacking and dying still fails the battle.
+        /// <see cref="StunnedNote"/> is the note the boss HP was emptied.</summary>
         public bool KingStunned { get; private set; }
+        /// <summary>
+        /// The deciding note passed with the king still standing (finale stages). The battle runs on: from the finishing note
+        /// the whole board is struck on every note, with no guard and no way out, until the knight is down (Outcome Timeout).
+        /// The first of those hits is shown <see cref="OvertimeWarning"/> notes ahead like any other attack, and withdrawn if
+        /// the boss HP is emptied before the deciding note closes. Nothing damages the boss in overtime.
+        /// </summary>
+        public bool Overtime { get; private set; }
+        public const int OvertimeWarning = 4;
+        public const string OvertimeName = "연장";
+        private static readonly BossChartShape OvertimeShape = new BossChartShape(OvertimeName, 0, ulong.MaxValue, false, default, 0);
         public int StunnedNote { get; private set; } = -1;
         public int CurrentMusicBeat { get; private set; } = -1;
         public int Seed { get; private set; }
@@ -131,7 +142,7 @@ namespace StringAsASword.Combat
             Session.Reset(start); music.Reset();
             StartPosition = Session.Position; CustomStart = start.HasValue; Combat.Reset(); Resonance.Reset(); Phases.Reset(sessionId, seed);
             PlayerHp = Settings.PlayerMaxHp; Outcome = BattleOutcome.Running;
-            KingStunned = false; StunnedNote = -1;
+            KingStunned = false; StunnedNote = -1; Overtime = false;
             LastClosedNote = CurrentMusicBeat = -1; advancedTime = double.NegativeInfinity; before = Session.Position;
             Patterns = new BossPatternSystem(Settings.Patterns, Settings.Schedule, seed, Settings.FastNotes(), Settings.Chart);
             Patterns.Changed += (type, a) => Events.Add(new BattleEvent { type = "pattern-" + type,
@@ -217,7 +228,7 @@ namespace StringAsASword.Combat
                 else if (!Resonance.Halted && !Resonance.Busy(action.Timing.BeatId) &&
                     Noise.TryCollect(action.Position, Noise.SessionId, Noise.PhaseId)) Resonance.TryCharge(action.Timing.BeatId);
             }
-            if (analysisEnds == null) Combat.Submit(action);
+            if (analysisEnds == null && !Overtime) Combat.Submit(action);
         }
         private void Close(int note)
         {
@@ -253,14 +264,21 @@ namespace StringAsASword.Combat
             if (broken) AddResponseEvent("guard-broken", danger, cell);
             if (hit || guard) AddResponseEvent(hit ? "player-hit" : "guard-success", danger, cell);
             bool transition = false;
-            if (analysisEnds == null)
+            if (Overtime) { if (PlayerHp == 0) Outcome = BattleOutcome.Timeout; }
+            else if (analysisEnds == null)
             {
                 if (Health.Defeated && !Settings.HasFinale) Outcome = BattleOutcome.Won;
                 else if (Health.Defeated)
                 {
-                    // Finale: the king staggers and stops attacking; the finishing run decides the battle later.
+                    // Finale: the boss HP is empty but the king fights on (desperation); the finishing run decides the battle later.
                     if (!KingStunned)
-                    { KingStunned = true; StunnedNote = note; AddEvent("king-stunned", note.ToString(), Session.Position); Patterns.Halt(); Resonance.Halt(); }
+                    {
+                        KingStunned = true; StunnedNote = note;
+                        AddEvent(PlayerHp == 0 ? "king-stunned" : "king-desperate", note.ToString(), Session.Position);
+                        Resonance.Halt();                       // no more damage needed; noise stops via SpawnBlocked
+                        if (PlayerHp == 0) Patterns.Halt();     // same-note kill+death: the kill counts, nothing left to fight
+                    }
+                    else if (hit && PlayerHp == 0) Outcome = BattleOutcome.Dead;
                 }
                 else if (PlayerHp == 0) Outcome = BattleOutcome.Dead;
                 else transition = Phases.ResolveBeat(note);
@@ -276,13 +294,40 @@ namespace StringAsASword.Combat
             if (transition)
             { AddEvent("phase", Phases.PhaseId.ToString(), Session.Position); Patterns.BeginPhase(Phases.PhaseId, note + 1); }
             if (Outcome == BattleOutcome.Running && note == Settings.DecidingNote)
-                Outcome = KingStunned || IgnoreBossHp ? BattleOutcome.Won : BattleOutcome.Timeout;
+            {
+                if (KingStunned || IgnoreBossHp) Outcome = BattleOutcome.Won;
+                else if (Settings.HasFinale && analysisEnds == null)
+                {
+                    // The song's window has closed: no more damage, no more noise, and the board strikes on every note left.
+                    Overtime = true; Resonance.Halt(); AddEvent("overtime", note.ToString(), Session.Position);
+                }
+                else Outcome = BattleOutcome.Timeout;
+            }
+            // Out of notes with the knight still standing (invincible): the battle is lost all the same.
+            if (Outcome == BattleOutcome.Running && Overtime && note >= Settings.NoteCount - 1) Outcome = BattleOutcome.Timeout;
             accepted = null; before = Session.Position;
             if (Outcome == BattleOutcome.Running)
+            {
                 Patterns.Publish(note, Session.Position, Settings.NoteCount, Noise.WaitingForSafeSpawn);
-            else { Session.Stopped = true; AddEvent("end", Outcome.ToString(), Session.Position); }
+                PublishOvertime(note);
+            }
+            else
+            {
+                if (Outcome == BattleOutcome.Won && Settings.HasFinale) Patterns.Halt();   // nothing lands in the finale
+                Session.Stopped = true; AddEvent("end", Outcome.ToString(), Session.Position);
+            }
             record.stateHash = BattleLog.StateHash(this);
             NoteResolved?.Invoke(record);
+        }
+        // The overtime attack lands on every note from the finishing note on. Each hit is shown OvertimeWarning notes ahead,
+        // so the first is on the board for the song's last notes; emptying the boss HP in that time takes them all back.
+        private void PublishOvertime(int note)
+        {
+            if (!Settings.HasFinale || analysisEnds != null || IgnoreBossHp) return;
+            if (KingStunned) { Patterns.Cancel(OvertimeName); return; }
+            int impact = note + OvertimeWarning;
+            if (impact < Settings.FinishNote) return;
+            Patterns.Inject(OvertimeShape, impact, OvertimeWarning, Session.Position, note, Settings.NoteCount);
         }
         public const int ResonanceNoiseTopRow = 4;
         private int NextAvailable => Math.Max(LastClosedNote + 1, Session.Gate.LastConsumedBeat + 1);
@@ -295,13 +340,21 @@ namespace StringAsASword.Combat
             var targets = new List<GridPosition>();
             foreach (var n in Noise.Pickups) targets.Add(n.Cell);
             targets.Add(candidate);
-            var route = SafeRoutePlanner.FindAll(Session.Position, targets, next, Patterns.Active,
+            // A lock-on hit still following sits on the knight and will move, so routes are checked against settled ones only.
+            var route = SafeRoutePlanner.FindAll(Session.Position, targets, next, Plannable(),
                 Math.Min(Settings.NoteCount - next, Settings.MaxCollectionCost * targets.Count));
             return route.Found;
         }
+        // What routes are planned against: settled hits, without the overtime hit (no route survives it, by design).
+        private List<BossTelegraph> Plannable()
+        {
+            var list = Patterns.Settled();
+            list.RemoveAll(t => t.Name == OvertimeName);
+            return list;
+        }
         private bool CanPublish(IReadOnlyList<BossTelegraph> proposal)
         {
-            var all = new List<BossTelegraph>(Patterns.Active); all.AddRange(proposal);
+            var all = Plannable(); all.AddRange(proposal);
             var targets = new List<GridPosition>(); foreach (var n in Noise.Pickups) targets.Add(n.Cell);
             if (targets.Count == 0) return true;
             return SafeRoutePlanner.FindAll(Session.Position, targets, NextAvailable, all,
@@ -321,7 +374,10 @@ namespace StringAsASword.Combat
         public BattleObservation Observe()
         {
             var pickups = new NoisePickup[Noise.Pickups.Count]; for (int i = 0; i < pickups.Length; i++) pickups[i] = Noise.Pickups[i];
-            var warnings = new BossTelegraph[Patterns.Active.Count]; for (int i = 0; i < warnings.Length; i++) warnings[i] = Patterns.Active[i];
+            // The overtime hit has no answer, so nothing is planned around it: a bot (like a player) plays the last notes as usual.
+            var shown = new List<BossTelegraph>(Patterns.Active.Count);
+            foreach (var t in Patterns.Active) if (t.Name != OvertimeName) shown.Add(t);
+            var warnings = shown.ToArray();
             return new BattleObservation { Position = Session.Position, NoteIndex = LastClosedNote + 1,
                 RemainingNotes = Settings.NoteCount - LastClosedNote - 1, PhaseId = Phases.PhaseId,
                 PlayerHp = PlayerHp, CurrentHp = Health.CurrentHp, GoalRemaining = Resonance.Enabled && !Resonance.Halted && !Resonance.Busy(LastClosedNote + 1) ? 1 : 0,

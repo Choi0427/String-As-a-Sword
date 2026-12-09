@@ -33,10 +33,18 @@ namespace StringAsASword.Presentation
         private Material materialTemplate;
         private Renderer[] outlineEdges = new Renderer[0];
         private bool outlineShown = true;
-        // Two tile kinds: normal (guard or leave) and strong (a guard does not protect: AttackResponse.DodgeOnly).
-        // A full-board GuardOnly attack is a normal attack with nowhere to go, so it shows the normal tile.
+        // Two tile kinds: normal (guard or leave; the full-board guard attack looks the same) and strong (a guard does not
+        // protect: AttackResponse.DodgeOnly).
         private const int NormalTile = 0, StrongTile = 1;
-        private readonly GameObject[][] warnings = { new GameObject[64], new GameObject[64] };        private int lastClosedNote = -1;
+        private readonly GameObject[][] warnings = { new GameObject[64], new GameObject[64] };
+        private Material outlineMaterial;
+        private Transform attackRowGuide;
+        /// <summary>
+        /// The finishing strikes are called (FinaleDirector): the far row, where attacks reach from, is framed in white. It
+        /// blinks with the beat until the knight stands on it, then stays lit.
+        /// </summary>
+        public bool AttackRowGuide { get; set; }
+        private int lastClosedNote = -1;
         private float impactAge = 1;
         private ulong impactCells;
         private readonly int[] cellCounts = new int[64], cellSoonest = new int[64];
@@ -214,7 +222,7 @@ namespace StringAsASword.Presentation
             }
             var gold = Material(new Color(.84f, .66f, .32f));
             // Shown only under a move-away attack on the knight's own cell, so it is always the strong attack's colour.
-            var accent = Material(TelegraphHud.ResponseColor(AttackResponse.DodgeOnly, Color.white));
+            var accent = outlineMaterial = Material(TelegraphHud.ResponseColor(AttackResponse.DodgeOnly, Color.white));
             if (art.boardPrefab != null)
             {
                 var model = Instantiate(art.boardPrefab, world.transform, false); model.name = "Board Model";
@@ -239,6 +247,19 @@ namespace StringAsASword.Presentation
             Frame(selection, .91f, .026f, .042f, accent);
             outlineEdges = selection.GetComponentsInChildren<Renderer>(true);
             ShowOutline(false);
+            // The attack row's guide: one white frame around the whole far row (not a tile, so it never reads as an attack).
+            attackRowGuide = new GameObject("Attack Row Guide").transform; attackRowGuide.SetParent(world.transform, false);
+            {
+                var white = Material(new Color(.97f, .97f, .94f));
+                Rect left = CellRect(0, 7), right = CellRect(7, 7);
+                float x0 = left.xMin, x1 = right.xMax, z0 = left.yMin, z1 = left.yMax, lift = MarkDrop + .03f;
+                const float edge = .06f;
+                Box("Edge", attackRowGuide, new Vector3((x0 + x1) / 2, lift, z0 + edge / 2), new Vector3(x1 - x0, .018f, edge), white);
+                Box("Edge", attackRowGuide, new Vector3((x0 + x1) / 2, lift, z1 - edge / 2), new Vector3(x1 - x0, .018f, edge), white);
+                Box("Edge", attackRowGuide, new Vector3(x0 + edge / 2, lift, (z0 + z1) / 2), new Vector3(edge, .018f, z1 - z0), white);
+                Box("Edge", attackRowGuide, new Vector3(x1 - edge / 2, lift, (z0 + z1) / 2), new Vector3(edge, .018f, z1 - z0), white);
+            }
+            attackRowGuide.gameObject.SetActive(false);
             BuildPlayer();
             // Built before the sword swing is added, so only the knight itself glows.
             knightRenderers = player.GetComponentsInChildren<Renderer>(true);
@@ -926,7 +947,7 @@ namespace StringAsASword.Presentation
             ShowOutline(false);
             lastSession = game.SessionId;
             HideSummons();
-            FreeRoam = false; SetKingDown(0);
+            FreeRoam = false; SetKingDown(0); AttackRowGuide = false;
             LeaveWhiteWorld();
             BreakLevel = 0; breakEased = 0; BreakOverride = -1; burst = 0; shakeAge = 1;
             ((RectTransform)transform).anchoredPosition = viewHome;
@@ -1047,6 +1068,9 @@ namespace StringAsASword.Presentation
             slamAge += dt;
             float jolt = Mathf.Clamp01(1 - shakeAge / .25f) * 7 + Mathf.Clamp01(BreakStage - 2) * 2 + Mathf.Clamp01(1 - slamAge / .18f) * slamPower;
             ((RectTransform)transform).anchoredPosition = viewHome + new Vector2(Mathf.Sin(shakeAge * 95), Mathf.Cos(shakeAge * 71)) * jolt;
+            bool guide = AttackRowGuide && !FreeRoam && !whiteWorld;
+            if (guide && !game.OnAttackRow) guide = Mathf.Repeat((float)(game.SongTime / game.Timeline.SecondsPerBeat), 1f) < .6f;
+            if (attackRowGuide.gameObject.activeSelf != guide) attackRowGuide.gameObject.SetActive(guide);
             if (FreeRoam)
             {
                 ShowOutline(false);
@@ -1146,15 +1170,15 @@ namespace StringAsASword.Presentation
         /// near and far edges, less <paramref name="drop"/>, and stretched along the board's depth to undo the tilt.
         /// </summary>
         public TMPro.TMP_Text BuildCountdownLabel(int index, TMPro.TMP_FontAsset font, Material material, float fontSize, float drop, Vector2 viewSize)
+            => BuildFlatLabel($"Countdown_{index % 8}_{index / 8}", CellRect(index % 8, index / 8), font, material, fontSize, drop, viewSize, new Vector2(10, 5));
+        private TMPro.TMP_Text BuildFlatLabel(string name, Rect square, TMPro.TMP_FontAsset font, Material material, float fontSize, float drop, Vector2 viewSize, Vector2 boxSize)
         {
-            int x = index % 8, y = index / 8;
-            var label = new GameObject($"Countdown_{x}_{y}").AddComponent<TMPro.TextMeshPro>();
+            var label = new GameObject(name).AddComponent<TMPro.TextMeshPro>();
             label.transform.SetParent(world.transform, false);
             label.font = font; label.fontSharedMaterial = material;
             label.fontSize = fontSize; label.color = Color.black; label.fontStyle = TMPro.FontStyles.Bold;
             label.alignment = TMPro.TextAlignmentOptions.MidlineGeoAligned; label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
-            label.rectTransform.sizeDelta = new Vector2(10, 5);
-            var square = CellRect(x, y);
+            label.rectTransform.sizeDelta = boxSize;
             float height = MarkDrop + CountdownHeight, cx = square.center.x;
             Vector2 At(float px, float pz) => ProjectToBoard(new Vector3(px, height, pz), viewSize);
             float nearY = At(cx, square.yMin).y, farY = At(cx, square.yMax).y, target = (nearY + farY) * .5f - drop;
@@ -1203,6 +1227,12 @@ namespace StringAsASword.Presentation
                 var lastFired = battle.Patterns.LastFired;
                 for (int i = 0; i < lastFired.Count; i++) impactCells |= lastFired[i].Cells;
                 impactAge = 0;
+                // A lock-on shape just stopped following: a small jolt (a real impact is 2-7) so the player knows it is fixed.
+                if (TelegraphHud.LockedAt(battle.Patterns.Active, battle.LastClosedNote))
+                {
+                    ArtCue.Trigger(king, "Telegraph");
+                    if (slamAge > .05f) { slamPower = 1.5f; slamAge = 0; }
+                }
                 if (impactCells != 0)
                 {
                     ArtCue.Trigger(king, "Attack");
@@ -1222,10 +1252,15 @@ namespace StringAsASword.Presentation
             // A cell shows its mark whenever an attack is still coming at it, even in the moment another one just landed
             // there. (Cells used to blank for 0.3 s after an impact, from when an impact cross was drawn; with hits on the
             // same cell less than ~0.3 s apart, the next attack's mark then never showed while its number did.)
+            // Cells only a still-following lock-on covers blink: they are not final yet.
+            ulong following = TelegraphHud.FollowingOnly(active);
+            bool blinkOff = Mathf.Repeat(Time.unscaledTime * 3f, 1f) > .6f;
+            // A lock-on is always the plain tile, cannot-guard centre included: it only blinks, then stands still.
+            ulong lockOn = TelegraphHud.LockOnOnly(active);
             for (int i = 0; i < 64; i++)
             {
-                bool warning = cellCounts[i] > 0;
-                int tile = cellResponses[i] == AttackResponse.DodgeOnly ? StrongTile : NormalTile;
+                bool warning = cellCounts[i] > 0 && !(blinkOff && (following & (1UL << i)) != 0);
+                int tile = cellResponses[i] == AttackResponse.DodgeOnly && (lockOn & (1UL << i)) == 0 ? StrongTile : NormalTile;
                 for (int kind = 0; kind < warnings.Length; kind++)
                     warnings[kind][i].SetActive(warning && kind == tile);
             }
@@ -1233,8 +1268,7 @@ namespace StringAsASword.Presentation
             // Any other time the cell has no outline (the plain mint one is gone).
             var position = game.Session.Position;
             int cell = position.Y * 8 + position.X;
-            bool dodge = cellCounts[cell] > 0 && cellResponses[cell] == AttackResponse.DodgeOnly;
-            ShowOutline(dodge);
+            ShowOutline(cellCounts[cell] > 0 && cellResponses[cell] == AttackResponse.DodgeOnly && (lockOn & (1UL << cell)) == 0);
         }
         /// <summary>Turns the cell outline's edges on or off. The prologue's SetActive on <see cref="CellOutline"/> still applies on top.</summary>
         private void ShowOutline(bool show)
@@ -1637,7 +1671,8 @@ namespace StringAsASword.Presentation
             // Summon a hit's pieces only just before it lands.
             foreach (var telegraph in battle.Patterns.Active)
             {
-                if (telegraph.Strikes.Count == 0 || summonedTelegraphs.Contains(telegraph.Id)) continue;
+                // A following lock-on keeps moving; its pieces appear once it locks (the lock comes before the lead time).
+                if (telegraph.Strikes.Count == 0 || telegraph.Following || summonedTelegraphs.Contains(telegraph.Id)) continue;
                 double impact = game.Timeline.TimeOf(telegraph.ImpactNote);
                 if (now < impact - LeadSeconds) continue;
                 summonedTelegraphs.Add(telegraph.Id);

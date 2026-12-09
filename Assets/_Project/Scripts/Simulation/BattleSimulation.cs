@@ -29,6 +29,9 @@ namespace StringAsASword.Simulation
 
         public static BattleDecision Decide(StrategyKind kind, BattleObservation view)
         {
+            // A lock-on attack still following the knight has no cells of its own yet (it lands where the knight is at
+            // its lock), so planning around it would only make the bot run in place. Plan against the fixed ones.
+            if (Array.Exists(view.Telegraphs, t => t.Following)) view = WithoutFollowing(view);
             var decision = Choose(kind, view);
             // Waiting out a required response is not a guard. Standing still is the same either way, so an unthreatened
             // cell spends the note on an attack; from below row 8 that is a miss rather than an inflated guard count.
@@ -38,6 +41,16 @@ namespace StringAsASword.Simulation
                 return new BattleDecision(PlayerActionKind.Attack);
             return decision;
         }
+
+        private static BattleObservation WithoutFollowing(BattleObservation view) => new BattleObservation
+        {
+            Position = view.Position, NoteIndex = view.NoteIndex, RemainingNotes = view.RemainingNotes,
+            PhaseId = view.PhaseId, PlayerHp = view.PlayerHp, CurrentHp = view.CurrentHp,
+            GoalRemaining = view.GoalRemaining, RemainingBossHp = view.RemainingBossHp,
+            Charged = view.Charged, ResonanceRemaining = view.ResonanceRemaining,
+            MaxCollectionCost = view.MaxCollectionCost, SpawnInterval = view.SpawnInterval,
+            Pickups = view.Pickups, Telegraphs = Array.FindAll(view.Telegraphs, t => !t.Following)
+        };
 
         private static BattleDecision Choose(StrategyKind kind, BattleObservation view)
         {
@@ -280,10 +293,10 @@ namespace StringAsASword.Simulation
             result.FinalHp = final.PlayerHp;
             result.GoalRemaining = final.GoalRemaining;
             result.BossHp = final.CurrentHp;
-            // With a finale, the margin is the notes between stunning the king and the finishing run.
+            // With a finale, the margin is the notes between emptying the boss and the finishing run (only a win counts: the king fights on, so one can die in it).
             int endNote = settings.HasFinale ? battle.StunnedNote : battle.LastClosedNote;
             result.LeftoverNotes = settings.HasFinale
-                ? (battle.KingStunned ? Math.Max(0, settings.DecidingNote - battle.StunnedNote) : 0)
+                ? (battle.KingStunned && battle.Outcome == BattleOutcome.Won ? Math.Max(0, settings.DecidingNote - battle.StunnedNote) : 0)
                 : Math.Max(0, settings.NoteCount - battle.LastClosedNote - 1);
             result.Phases[result.FinalPhase - 1].goalRemaining = result.GoalRemaining;
             if (result.Cleared) result.Phases[3].transitionNote = endNote;

@@ -8,7 +8,8 @@ namespace StringAsASword.Combat
     {
         public int Id { get; }
         public string Name { get; }
-        public ulong Cells { get; }
+        // Mutable only for chart lock-on (BossPatternSystem.Retarget); the Id stays so presenters can follow the same telegraph.
+        public ulong Cells { get; internal set; }
         public int ImpactNote { get; }
         public PatternKind Kind { get; }
         public int WarningNotes { get; }
@@ -23,6 +24,13 @@ namespace StringAsASword.Combat
         /// A hit split into normal and strong telegraphs carries them on the first one.
         /// </summary>
         public IReadOnlyList<PieceStrike> Strikes { get; set; } = new PieceStrike[0];
+        /// <summary>Chart lock-on (track=L): follows the player until L notes before impact. 0 = placed once.</summary>
+        public int Track { get; internal set; }
+        public int LockNote => ImpactNote - Track;
+        /// <summary>A lock-on hit still moving with the player.</summary>
+        public bool Following { get; internal set; }
+        internal BossChartAttack Source { get; set; }
+        internal bool CarriesStrikes { get; set; }
         public BossTelegraph(int id, string name, ulong cells, int impactNote, PatternKind kind = PatternKind.Row,
             int warningNotes = 0, int requiredDodgeActions = 0, int selectedInterval = 0, int actualInterval = 0, string reason = "",
             AttackResponse response = AttackResponse.Either, int hit = 0)
@@ -85,15 +93,31 @@ namespace StringAsASword.Combat
             for (int i = 0; i < definitions.Length; i++) nextImpact[i] = firstNote + definitions[i].FirstImpact - 1;
         }
         private bool halted;
+        /// <summary>Nothing more will be published: the king is down (same-note kill and death) or the battle was won.</summary>
+        public bool Halted => halted;
+        /// <summary>Telegraphs whose cells are settled: lock-on hits still following the knight are left out.</summary>
+        public List<BossTelegraph> Settled()
+        {
+            var list = new List<BossTelegraph>(active.Count);
+            foreach (var t in active) if (!t.Following) list.Add(t);
+            return list;
+        }
         /// <summary>The king is stunned: cancel what is shown and publish nothing more.</summary>
         public void Halt()
         {
             foreach (var a in active) Changed?.Invoke("cancel", a);
             active.Clear(); pending = null; halted = true;
         }
+        /// <summary>Withdraws every shown hit of the named shape (the overtime attack, when the king falls in time).</summary>
+        public void Cancel(string name)
+        {
+            for (int i = active.Count - 1; i >= 0; i--)
+                if (active[i].Name == name) { Changed?.Invoke("cancel", active[i]); active.RemoveAt(i); }
+        }
         public void Publish(int lastClosed, GridPosition player, int noteCount, bool hold)
         {
             if (halted) return;
+            Retarget(lastClosed, player);
             if (Authored)
             {
                 PublishAuthored(lastClosed, player, noteCount);
@@ -122,6 +146,22 @@ namespace StringAsASword.Combat
                 nextImpact[i] += p.RepeatNotes;
             }
         }
+        // Lock-on (track=L): a following hit re-anchors on the player at every close, and stops moving once L notes remain,
+        // so the player always has exactly L actions to leave it. Mutates in place to keep the Id.
+        public void Retarget(int lastClosed, GridPosition player)
+        {
+            foreach (var t in active)
+            {
+                if (!t.Following) continue;
+                var (normal, strong) = BossChart.Cells(t.Source.Shape, player);
+                ulong cells = t.Response == AttackResponse.DodgeOnly ? strong : normal;
+                bool moved = cells != t.Cells;
+                t.Cells = cells;
+                if (t.CarriesStrikes) t.Strikes = t.Source.PlacedStrikes(player);
+                if (t.ImpactNote - lastClosed <= t.Track) { t.Following = false; Changed?.Invoke("lock", t); }
+                else if (moved) Changed?.Invoke("retarget", t);
+            }
+        }
         private void PublishAuthored(int lastClosed, GridPosition player, int noteCount)
         {
             var attacks = chart.Attacks;
@@ -130,9 +170,11 @@ namespace StringAsASword.Combat
                 var a = attacks[chartCursor];
                 var (normal, strong) = BossChart.Cells(a.Shape, player);
                 var hits = AuthoredHits(a, player, a.Note <= lastClosed ? "late" : a.LastHit >= noteCount ? "chart-end" :
-                    phase < a.MinPhase ? "phase" : (normal | strong) == 0 ? "off-board" : "");
+                    phase < a.MinPhase ? "phase" : (normal | strong) == 0 && !a.Tracking ? "off-board" : "");
                 if (hits[0].Reason.Length != 0) { Changed?.Invoke("skip", hits[0]); continue; }
                 active.AddRange(hits); nextId += hits.Count;
+                // Disclosed inside the lock window already: nothing left to follow.
+                foreach (var h in hits) if (h.Following && h.ImpactNote - lastClosed <= h.Track) h.Following = false;
                 foreach (var hit in hits) Changed?.Invoke("publish", hit);
             }
         }
@@ -164,10 +206,12 @@ namespace StringAsASword.Combat
                 int interval = hit > 0 ? a.Every : lastImpact < 0 ? 0 : a.Note - lastImpact;
                 void Add(ulong cells, AttackResponse response) => hits.Add(new BossTelegraph(nextId + 1 + hits.Count, a.Shape.Name, cells, impact,
                     PatternKind.Drawn, a.Warning + offset, 0, hit == 0 ? 0 : a.Every, interval, reason, response, hit)
-                    { Strikes = hits.Count == first ? (IReadOnlyList<PieceStrike>)strikes : new PieceStrike[0] });
+                    { Strikes = hits.Count == first ? (IReadOnlyList<PieceStrike>)strikes : new PieceStrike[0],
+                      Track = a.Track, Following = a.Tracking, Source = a.Tracking ? a : null, CarriesStrikes = hits.Count == first });
                 if (a.Shape.GuardOnly) { Add(normal, AttackResponse.GuardOnly); continue; }
-                if (normal != 0) Add(normal, AttackResponse.Either);
-                if (strong != 0) Add(strong, AttackResponse.DodgeOnly);
+                // A following part clipped off the board stays (empty) so it can come back when the player moves inward.
+                if (normal != 0 || a.Tracking && a.Shape.Normal != 0) Add(normal, AttackResponse.Either);
+                if (strong != 0 || a.Tracking && a.Shape.Strong != 0) Add(strong, AttackResponse.DodgeOnly);
             }
             // An anchored shape can slide fully off the board; keep one empty telegraph so a skip can still be reported.
             if (hits.Count == 0) hits.Add(new BossTelegraph(nextId + 1, a.Shape.Name, 0, a.Note, PatternKind.Drawn, a.Warning, reason: reason));

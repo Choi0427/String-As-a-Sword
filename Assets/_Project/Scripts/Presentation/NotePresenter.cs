@@ -218,14 +218,34 @@ namespace StringAsASword.Presentation
             int nextNote = game.Battle.LastClosedNote + 1, resonating = resonance.Remaining(nextNote);
             int windowEnd = resonating > 0 ? resonance.EndNote : resonance.Charged ? nextNote + resonance.Length - 1 : -1;
             GlowingNotes = 0;
+            // The finishing triplet looks like resonance notes: strike these.
+            int finishNote = game.State == PrototypeState.Finale && game.Battle.Settings.HasFinale ? game.Battle.Settings.FinishNote : int.MinValue;
+            // A drum roll: the finishing notes stop at the judge line, in formation, and each strike takes the front one.
+            // Until the third strike nothing behind them comes in.
+            bool finale = finishNote != int.MinValue, waiting = finale && !game.FinaleStruck;
+            int struckTo = finale ? finishNote + game.FinaleStrikeCount : int.MinValue;   // first finishing note not struck yet
+            // The notes after the roll never pop in or out mid-lane: they stay out from the moment the boss is empty, and after
+            // the third strike only those that have their whole approach still ahead come in, from the edge.
+            var battle = game.Battle;
+            bool rollAhead = battle.Settings.HasFinale && !game.InTutorialBattle &&
+                (finale || game.State == PrototypeState.Playing && battle.KingStunned);
+            int rollEnd = rollAhead ? battle.Settings.FinishNote + FinaleStrikes.Count - 1 : int.MaxValue;
+            double flowFrom = !rollAhead ? double.NegativeInfinity : finale && game.FinaleStruck ? game.FinaleLastStrikeTime + game.VisualOffset : double.PositiveInfinity;
 
             // One slot before the nearest note keeps a just-passed note (or a held string) on screen.
             int first = Math.Max(0, game.Timeline.NearestBeat(time) - 1);
+            if (waiting) first = Math.Min(first, struckTo);
             for (int i = 0; i < Slots; i++)
             {
                 int beat = first + i;
                 bool inChart = active && beat < count;
                 double remaining = game.Timeline.TimeOf(beat) - time;
+                if (beat > rollEnd) { if (game.Timeline.TimeOf(beat) - approach < flowFrom) inChart = false; }   // behind the roll
+                else if (finale && beat >= finishNote)
+                {
+                    if (beat < struckTo) inChart = false;      // struck
+                    else if (waiting) remaining = Math.Max(remaining, game.Timeline.TimeOf(beat) - game.Timeline.TimeOf(struckTo));
+                }
                 bool isHold = inChart && session.IsHold(beat);
                 bool holding = isHold && held.HasValue && held.Value.Beat == beat;
                 bool consumed = beat == session.Gate.LastConsumedBeat;
@@ -234,7 +254,8 @@ namespace StringAsASword.Presentation
                 float headX = holding ? targetX : X(remaining, approach);
                 // A held note's head is already judged (it is behind nextNote), so it is kept resonant for as long as it
                 // is held if the resonance spans it; otherwise it would grey out partway through the hold.
-                bool resonant = inChart && (beat >= nextNote && beat <= windowEnd || holding && resonance.Covers(beat));
+                bool resonant = inChart && (beat >= nextNote && beat <= windowEnd || holding && resonance.Covers(beat) ||
+                    finishNote != int.MinValue && beat >= finishNote && beat <= finishNote + FinaleStrikes.Count - 1);
                 bool glowing = headVisible && resonant;
                 if (glowing) GlowingNotes++;
                 for (int side = 0; side < 2; side++)
@@ -261,9 +282,10 @@ namespace StringAsASword.Presentation
                 {
                     // The next note is only ever a tap here: hold notes are never beamed.
                     double nextRemaining = game.Timeline.TimeOf(beat + 1) - time;
+                    // No beams across the finishing notes: they move as a roll, not with the song.
                     bool nextVisible = active && beat + 1 < count && nextRemaining <= approach &&
-                        beat + 1 != session.Gate.LastConsumedBeat && nextRemaining >= 0;
-                    RenderBeams(i, inChart ? beamLinks[beat] : 0, headVisible, nextVisible, headX, X(nextRemaining, approach),
+                        beat + 1 != session.Gate.LastConsumedBeat && nextRemaining >= 0 && !(finale && beat + 1 >= finishNote);
+                    RenderBeams(i, inChart && !(finale && beat + 1 >= finishNote) ? beamLinks[beat] : 0, headVisible, nextVisible, headX, X(nextRemaining, approach),
                         inChart && beat >= nextNote && beat <= windowEnd);
                 }
                 RenderBarLine(i, inChart && remaining <= approach && remaining >= 0, X(remaining, approach));

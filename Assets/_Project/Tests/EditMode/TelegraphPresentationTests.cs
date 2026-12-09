@@ -146,5 +146,18 @@ namespace StringAsASword.Tests
             Assert.That(TelegraphHud.OutcomeText(new NoteRecord { category = "EffectiveAttack" }), Is.Null);
         }
 
+
+        [Test]
+        public void PerfectGlowGrowsByStreakTier()
+        {
+            var perfect = StringAsASword.Rhythm.Judgement.Perfect;
+            Assert.That(PrototypeView.JudgeGlowPeak(perfect, 0), Is.EqualTo(1f));
+            Assert.That(PrototypeView.JudgeGlowPeak(perfect, 3), Is.EqualTo(1f));
+            Assert.That(PrototypeView.JudgeGlowPeak(perfect, 4), Is.EqualTo(1.15f));
+            Assert.That(PrototypeView.JudgeGlowPeak(perfect, 8), Is.EqualTo(1.3f));
+            Assert.That(PrototypeView.JudgeGlowPeak(perfect, 16), Is.EqualTo(1.5f));
+            Assert.That(PrototypeView.JudgeGlowPeak(StringAsASword.Rhythm.Judgement.Good, 20), Is.EqualTo(.55f), "streaks only lift a Perfect");
+            Assert.That(PrototypeView.CadencePeak, Is.GreaterThan(1.5f));
+        }
     }
 }

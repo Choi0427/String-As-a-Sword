@@ -13,6 +13,8 @@ namespace StringAsASword.Presentation
     public sealed class JudgementLabel
     {
         public const string Perfect = "PERFECT", Good = "GOOD", Miss = "MISS";
+        /// <summary>From this many Perfects in a row the PERFECT label also counts them ("PERFECT ×12").</summary>
+        public const int StreakShown = 3;
         // Gone before the next note (one beat is 0.69 s at 87 BPM); the last part fades. A new grade replaces the old.
         private const float ShowSeconds = .45f, FadeSeconds = .15f, PopSeconds = .08f, Pop = .15f;
         // Screen units (the 1600 x 900 layout): large, so the grade reads at a glance from the corner of the eye.
@@ -36,8 +38,9 @@ namespace StringAsASword.Presentation
         public string Active => box.gameObject.activeSelf ? label.text : "";
 
         /// <summary>The word for a judgement; null for None.</summary>
-        public static string TextFor(Judgement grade)
-            => grade == Judgement.Perfect ? Perfect : grade == Judgement.Good ? Good : grade == Judgement.Miss ? Miss : null;
+        public static string TextFor(Judgement grade, int perfectStreak = 0)
+            => grade == Judgement.Perfect ? (perfectStreak >= StreakShown ? Perfect + " ×" + perfectStreak : Perfect)
+             : grade == Judgement.Good ? Good : grade == Judgement.Miss ? Miss : null;
 
         /// <param name="judgeX">The right judge line's x, in <paramref name="parent"/>'s units.</param>
         /// <param name="staffEnd">Where the right strings leave the screen.</param>
@@ -56,9 +59,9 @@ namespace StringAsASword.Presentation
             box.gameObject.SetActive(false);
         }
 
-        public void Show(Judgement grade)
+        public void Show(Judgement grade, int perfectStreak = 0)
         {
-            string text = TextFor(grade);
+            string text = TextFor(grade, perfectStreak);
             if (text == null) return;
             label.text = text;
             // Sized to the drawn letters (capitals only, so as tall as the font's capitals), for placing and the pop.

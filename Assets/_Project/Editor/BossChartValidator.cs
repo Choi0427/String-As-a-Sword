@@ -63,7 +63,7 @@ namespace StringAsASword.Editor
                 if (chart.RandomFrom >= 0 && a.LastHit >= chart.RandomFrom)
                     Report(true, $"마지막 타격(노트 {a.LastHit})이 랜덤 인계 노트({chart.RandomFrom}) 이후예요. 채보와 랜덤은 겹칠 수 없어요.");
                 if (settings.HasFinale && a.LastHit >= settings.FinishNote)
-                    Report(false, $"피날레 노트({settings.FinishNote}) 이후예요. 보스가 스턴되면 나오지 않아요.");
+                    Report(false, $"피날레 노트({settings.FinishNote}) 이후예요. 승리하면 지워져서 떨어지지 않아요.");
                 if (a.Publish >= 0 && system.CrossesFastSection(a.Publish, a.LastHit))
                 {
                     int note = a.Publish + 1; while (note <= a.LastHit && !(note < fast.Length && fast[note])) note++;
@@ -73,6 +73,10 @@ namespace StringAsASword.Editor
                     if (other != a && other.Note == a.Note && other.Line > a.Line)
                         Report(false, $"{other.Line}번째 줄 공격과 같은 노트에 떨어져요.");
                 if (a.Publish < 0) continue;
+                // A moving shape has no single publish-time position, so the 64-start dodge check below means nothing for it.
+                TierWarnings(chart, a, Report);
+                if (a.Tracking) { CheckTracking(attacks, a, Report); continue; }
+                ReadableWarnings(a, Report);
 
                 var noDodge = new List<GridPosition>();
                 var breaksSafe = new List<GridPosition>();
@@ -84,7 +88,7 @@ namespace StringAsASword.Editor
                     // cell: the player's position at their own disclosure is unknown, so this is an approximation.
                     var shown = new List<BossTelegraph>();
                     foreach (var b in attacks)
-                        if (b != a && b.Publish <= a.Publish && b.LastHit > a.Publish && b.Publish >= 0)
+                        if (b != a && b.Publish <= a.Publish && b.LastHit > a.Publish && b.Publish >= 0 && !b.Tracking)
                             foreach (var t in system.AuthoredHits(b, start)) if (t.ImpactNote > a.Publish) shown.Add(t);
                     if (BossPatternSystem.Invalidates(shown, hits)) breaksSafe.Add(start);
                     if (a.Shape.GuardOnly) continue;
@@ -102,6 +106,79 @@ namespace StringAsASword.Editor
                     Report(true, a.Shape.HasAnchor ? $"{breaks} 출발 칸 {breaksSafe.Count}개: {Cells(breaksSafe)}" : breaks);
             }
             return result;
+        }
+
+        // Lock-on rules: tracking and area attacks never show together, lock windows never overlap, and every locked
+        // shape can still be left within its L actions from any cell it may lock on.
+        private static void CheckTracking(IReadOnlyList<BossChartAttack> attacks, BossChartAttack a, Action<bool, string> report)
+        {
+            foreach (var b in attacks)
+                if (!b.Tracking && b.Publish >= 0 && a.Publish < b.LastHit && b.Publish < a.LastHit)
+                    report(true, $"추적 공격과 장판 공격이 동시에 보여요 ({b.Line}번째 줄)");
+            if (a.Hits > 1 && a.Every < a.Track)
+                report(true, $"hits 사이(every={a.Every})가 track={a.Track}보다 짧아서 잠기는 구간이 겹쳐요.");
+            foreach (var b in attacks)
+            {
+                if (b == a || !b.Tracking || b.Line < a.Line) continue;
+                bool overlap = false;
+                for (int i = 0; i < a.Hits && !overlap; i++) for (int j = 0; j < b.Hits && !overlap; j++)
+                    overlap = Math.Max(a.LockNote(i), b.LockNote(j)) < Math.Min(a.Note + i * a.Every, b.Note + j * b.Every);
+                if (overlap) report(true, $"추적 공격의 잠기는 구간이 {b.Line}번째 줄 공격과 겹쳐요.");
+            }
+            var fail = new List<GridPosition>();
+            for (int y = 7; y >= 0; y--) for (int x = 0; x < 8; x++)
+            {
+                var p = new GridPosition(x, y);
+                var (n, s) = BossChart.Cells(a.Shape, p);
+                if ((n | s) == 0) continue;
+                // Locks with the player on p; it then has Track actions (notes lock+1 .. impact) to stand outside the shape.
+                var hit = new BossTelegraph(0, a.Shape.Name, n | s, a.Note, PatternKind.Drawn, a.Track);
+                if (BossPatternSystem.DodgeActions(p, hit, a.Note - a.Track, new List<BossTelegraph>()) < 0) fail.Add(p);
+            }
+            if (fail.Count > 0) report(true, $"잠긴 뒤 {a.Track}노트 안에 피할 길 없음. 잠기는 칸 {fail.Count}개: {Cells(fail)}");
+        }
+
+        // Big attacks must be readable: a full-board guard check or a half-board area needs two notes of warning,
+        // and a guard chain needs a note between its hits (2026-12-09: back-to-back one-note guard checks were unreadable).
+        private const int WideCells = 32, WideWarning = 2;
+        private static void ReadableWarnings(BossChartAttack a, Action<bool, string> report)
+        {
+            if (a.Shape.GuardOnly)
+            {
+                if (a.Warning < WideWarning) report(true, $"전체 공격은 경고가 {WideWarning}노트 이상이어야 해요: 경고={a.Warning}");
+                if (a.Hits > 1 && a.Every < 2) report(true, $"전체 공격 연타는 간격이 2노트 이상이어야 해요: every={a.Every}");
+                return;
+            }
+            if (a.Warning < WideWarning && Coverage(a.Shape) >= WideCells)
+                report(true, $"판의 절반 이상을 덮는 장판은 경고가 {WideWarning}노트 이상이어야 해요: 경고={a.Warning}");
+        }
+        // The most cells the shape can cover (an anchored shape is tried on every cell it may be placed on).
+        private static int Coverage(BossChartShape shape)
+        {
+            int cover = 0;
+            for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++)
+            {
+                var (n, s) = BossChart.Cells(shape, new GridPosition(x, y));
+                ulong m = n | s; int count = 0;
+                while (m != 0) { m &= m - 1; count++; }
+                cover = Math.Max(cover, count);
+                if (!shape.HasAnchor) return cover;
+            }
+            return cover;
+        }
+
+        // Ceiling by tier (chorus 1 / chorus 2 / the rest): how much of the board an area attack may cover.
+        private static readonly double[] TierCoverage = { .40, .57, .88 };   // tier 2 admits 아마존 (36 cells = 56.25%)
+        private const int Tier1Fallback = 123, Tier2Fallback = 233;
+        private static void TierWarnings(BossChart chart, BossChartAttack a, Action<bool, string> report)
+        {
+            int end1 = chart.ChorusEnd(1) >= 0 ? chart.ChorusEnd(1) : Tier1Fallback, end2 = chart.ChorusEnd(2) >= 0 ? chart.ChorusEnd(2) : Tier2Fallback;
+            int tier = a.Note <= end1 ? 0 : a.Note <= end2 ? 1 : 2;
+            if (tier == 0 && a.Shape.GuardOnly) report(false, "1단계(싸비1 끝까지)에는 전체 공격을 쓰지 않아요.");
+            int cover = Coverage(a.Shape);
+            // A full board of 1 is a guard check, not an area to read: tier 1 forbids it above, later tiers allow it.
+            if (!a.Shape.GuardOnly && cover > TierCoverage[tier] * 64)
+                report(false, $"{tier + 1}단계에서 장판이 판의 {cover * 100 / 64}%를 덮어요. 단계 상한은 {(int)Math.Round(TierCoverage[tier] * 100)}%예요.");
         }
 
         // Same convention as the drawing: (row from the top, column from the left), both 1-based.

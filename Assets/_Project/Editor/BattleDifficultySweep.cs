@@ -22,6 +22,7 @@ namespace StringAsASword.Editor
     public static class BattleDifficultySweep
     {
         private const int BattleSeed = 87;
+        private const int EarlyDeathNote = 124;   // summary.csv earlyDeath: share of runs that died before this note
         private const int FitSeeds = 40;
         private const int FitIterations = 8;
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -133,7 +134,7 @@ namespace StringAsASword.Editor
             }
             var utf8 = new UTF8Encoding(false);
             File.WriteAllText(Path.Combine(outputDir, "summary.csv"),
-                "label,variant,damage,playerHp,health,totalHp,difficulty,tier,runs,clear,death,timeout,stunP10,stunP50,stunP90,leftoverP50,deathNoteP50,hitsMean,healsMean,dpi,cadenceRate,ignitions,perfectRate,stratGap,bestStrategy,worstStrategy,invariantFailures\n"
+                "label,variant,damage,playerHp,health,totalHp,difficulty,tier,runs,clear,death,timeout,stunP10,stunP50,stunP90,leftoverP50,deathNoteP50,hitsMean,healsMean,dpi,cadenceRate,ignitions,perfectRate,stratGap,bestStrategy,worstStrategy,invariantFailures,phase2Begin,phase3Begin,phase4Begin,desperationDeath,earlyDeath\n"
                 + string.Join("\n", summary) + "\n", utf8);
             File.WriteAllText(Path.Combine(outputDir, "cells.csv"),
                 "label,variant,difficulty,tier,strategy,runs,clear,death,stunP50\n" + string.Join("\n", cells) + "\n", utf8);
@@ -215,7 +216,10 @@ namespace StringAsASword.Editor
                         F2(all.Average(r => (double)r.Ignitions)),
                         F(judged == 0 ? double.NaN : all.Sum(r => (long)r.Perfects) / (double)judged),
                         F(best.clear - worst.clear), best.strategy, worst.strategy, all.Sum(r => r.Run.InvariantFailureCount),
-                        F1(PhaseBegin(all, 0)), F1(PhaseBegin(all, 1)), F1(PhaseBegin(all, 2))));
+                        F1(PhaseBegin(all, 0)), F1(PhaseBegin(all, 1)), F1(PhaseBegin(all, 2)),
+                        // desperationDeath: died after the boss HP was emptied; earlyDeath: died before note 124 (closed notes).
+                        F(all.Count(r => r.Run.Outcome == "Dead" && r.StunnedNote >= 0) / (double)all.Length),
+                        F(all.Count(r => r.Run.Outcome == "Dead" && r.ClosedNotes <= EarlyDeathNote) / (double)all.Length)));   // ClosedNotes = death note + 1
                     if (attacks != null && (tiers[t] == SkillProfile.Novice || tiers[t] == SkillProfile.Intermediate))
                         CountAttackHits(config.Label, difficulty, tiers[t].Name, all.Length,
                             hitLists.Skip(t * Strategies.Length * seeds).Take(Strategies.Length * seeds), attacks);
@@ -229,7 +233,8 @@ namespace StringAsASword.Editor
         private static List<(int note, string name)> AttackHits(BattleSession battle)
         {
             var list = new List<(int, string)>();
-            var published = battle.Events.Where(e => e.type == "pattern-publish").ToList();
+            // "fire", not "publish": a tracking attack moves after it is published, and fire carries the cells that landed.
+            var published = battle.Events.Where(e => e.type == "pattern-fire").ToList();
             foreach (var hit in battle.Events.Where(e => e.type == "player-hit"))
             {
                 int note = hit.noteIndex; string name = "?";

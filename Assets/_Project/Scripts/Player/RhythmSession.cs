@@ -44,6 +44,9 @@ namespace StringAsASword.Player
         public int Combo { get; private set; }
         public int BestCombo { get; private set; }
         public int PerfectCount { get; private set; }
+        /// <summary>Perfects in a row (display only): a Good, a missed note or a miss-press ends it. Not part of any hash or event.</summary>
+        public int PerfectStreak { get; private set; }
+        public int BestPerfectStreak { get; private set; }
         public int GoodCount { get; private set; }
         public int MissCount { get; private set; }
         public int AcceptedMoves { get; private set; }
@@ -74,7 +77,7 @@ namespace StringAsASword.Player
         public void Reset(GridPosition? at = null)
         {
             if (at.HasValue && !board.Contains(at.Value)) throw new ArgumentOutOfRangeException(nameof(at));
-            Position = at ?? start; Combo = BestCombo = PerfectCount = GoodCount = MissCount = nextUnresolvedBeat = 0;
+            Position = at ?? start; Combo = BestCombo = PerfectStreak = BestPerfectStreak = PerfectCount = GoodCount = MissCount = nextUnresolvedBeat = 0;
             Gate.Reset();
             Stopped = false;
             AcceptedMoves = AcceptedAttacks = AcceptedGuards = 0;
@@ -96,7 +99,13 @@ namespace StringAsASword.Player
             else if (result.Grade == Judgement.Good) HoldGoodCount++;
             else HoldMissCount++;
             if (result.IsHit) { Combo++; BestCombo = Math.Max(Combo, BestCombo); } else Combo = 0;
+            CountPerfect(result.Grade == Judgement.Perfect);
             HoldResolved?.Invoke(result);
+        }
+        private void CountPerfect(bool perfect)
+        {
+            if (!perfect) { PerfectStreak = 0; return; }
+            PerfectStreak++; BestPerfectStreak = Math.Max(BestPerfectStreak, PerfectStreak);
         }
         /// <summary>One cell, no beat and no judgement: for the finale after the battle is decided.</summary>
         public bool MoveFreely(MoveDirection direction)
@@ -133,8 +142,9 @@ namespace StringAsASword.Player
                 Combo++;
                 BestCombo = Math.Max(Combo, BestCombo);
                 if (timing.Grade == Judgement.Perfect) PerfectCount++; else GoodCount++;
+                CountPerfect(timing.Grade == Judgement.Perfect);
             }
-            else if (rejection == ActionRejection.OutsideWindow) Combo = 0;
+            else if (rejection == ActionRejection.OutsideWindow) { Combo = 0; PerfectStreak = 0; }
             var result = new ActionResult(kind, timing, Position, rejection);
             ActionEvaluated?.Invoke(result);
             return result;
@@ -157,7 +167,7 @@ namespace StringAsASword.Player
                 int beat = nextUnresolvedBeat++;
                 if (Gate.LastConsumedBeat != beat)
                 {
-                    Combo = 0; MissCount++;
+                    Combo = 0; PerfectStreak = 0; MissCount++;
                     NoteMissed?.Invoke(beat);
                 }
                 BeatClosed?.Invoke(beat);
