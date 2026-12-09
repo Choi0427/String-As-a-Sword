@@ -1330,6 +1330,11 @@ namespace StringAsASword.Presentation
         private const float BossModelScale = .65f;
         private static readonly Color WhiteSide = new Color(1, .98f, .95f), BlackSide = new Color(.13f, .13f, .15f);
         private readonly Dictionary<(Material, bool), Material> sideMaterials = new Dictionary<(Material, bool), Material>();
+        /// <summary>The opaque Lit material the prologue's pieces are made from (a Resources asset, so its shader variant is in every build).</summary>
+        public const string SideTemplateName = "ProloguePiece";
+        private static readonly string[] SideMaps = { "_BaseMap", "_MainTex", "_BumpMap" }, SideValues = { "_Smoothness", "_Metallic", "_BumpScale" },
+            SidePasses = { "DepthOnly", "SHADOWCASTER", "MOTIONVECTORS" };
+        private Material sideTemplate;
         private GameObject BossPrefab(string type)
         {
             var art = view.Art;
@@ -1378,13 +1383,30 @@ namespace StringAsASword.Presentation
         {
             if (source == null) return null;
             if (sideMaterials.TryGetValue((source, white), out var material)) return material;
-            material = new Material(source) { name = source.name + (white ? " (white)" : " (black)") };
-            material.SetFloat("_Surface", 0); material.SetFloat("_Blend", 0);
-            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One); material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero);
-            material.SetFloat("_ZWrite", 1);
-            material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT"); material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            material.SetOverrideTag("RenderType", "Opaque");
-            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
+            // The boss's materials are see-through, and a build holds only the shader variants its material assets use.
+            // Turning a copy opaque by switching keywords asks for a variant no asset uses: fine in the editor, which
+            // compiles it on the spot, but in a build the piece is not drawn. So the opaque piece starts from an opaque
+            // material asset (Resources/ProloguePiece, which keeps that variant in the build) and takes the model's maps.
+            if (sideTemplate == null) sideTemplate = Resources.Load<Material>(SideTemplateName);
+            if (sideTemplate != null)
+            {
+                material = new Material(sideTemplate);
+                foreach (string map in SideMaps) if (source.HasProperty(map) && material.HasProperty(map)) material.SetTexture(map, source.GetTexture(map));
+                foreach (string value in SideValues) if (source.HasProperty(value) && material.HasProperty(value)) material.SetFloat(value, source.GetFloat(value));
+                // As before: the same passes as the model's own material, so the look does not change.
+                foreach (string pass in SidePasses) material.SetShaderPassEnabled(pass, source.GetShaderPassEnabled(pass));
+            }
+            else
+            {
+                material = new Material(source);
+                material.SetFloat("_Surface", 0); material.SetFloat("_Blend", 0);
+                material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One); material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero);
+                material.SetFloat("_ZWrite", 1);
+                material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT"); material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                material.SetOverrideTag("RenderType", "Opaque");
+                material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
+            }
+            material.name = source.name + (white ? " (white)" : " (black)");
             material.SetColor("_BaseColor", white ? WhiteSide : BlackSide);
             sideMaterials.Add((source, white), material); resources.Add(material);
             return material;
