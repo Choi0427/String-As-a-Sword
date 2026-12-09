@@ -56,8 +56,9 @@ namespace StringAsASword.Combat
     {
         public string Version = "battle-3", ChartId = "EvenNotes";
         public int NoteCount;
-        // Finale: when >= 0, emptying the boss HP only stuns the king (attacks stop), and the battle is decided as
-        // note FinishNote is about to start: stunned = won, otherwise failed. -1 = win on the spot, fail after the last note.
+        // Finale: when >= 0, emptying the boss HP does not end the battle: the king turns desperate and keeps attacking (dying
+        // still fails). The battle is decided as note FinishNote is about to start: boss HP emptied = won, otherwise failed.
+        // -1 = win on the spot, fail after the last note.
         public int FinishNote = -1;
         public bool HasFinale => FinishNote >= 0;
         /// <summary>The last note whose close can still decide the battle.</summary>

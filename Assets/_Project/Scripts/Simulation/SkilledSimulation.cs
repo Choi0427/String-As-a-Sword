@@ -42,7 +42,7 @@ namespace StringAsASword.Simulation
         public int HitsTaken;                        // player-hit events
         public int Heals;                            // player-heal events (difficulty 쉬움)
         public bool HealOnNoise;
-        public int StunnedNote = -1;                 // -1 when the king was never stunned
+        public int StunnedNote = -1;                 // -1 when the boss HP was never emptied (the king turns desperate there; LeftoverNotes counts only wins)
         public int ClosedNotes;                      // Records.Count
         public int Moves, Guards, EffectiveAttacks, OtherActions;   // Records[].category counts
         public double Uptime => ClosedNotes == 0 ? 0 : ResonanceNotes / (double)ClosedNotes;
@@ -208,7 +208,7 @@ namespace StringAsASword.Simulation
             result.BossHp = final.CurrentHp;
             int endNote = settings.HasFinale ? battle.StunnedNote : battle.LastClosedNote;
             result.LeftoverNotes = settings.HasFinale
-                ? (battle.KingStunned ? Math.Max(0, settings.DecidingNote - battle.StunnedNote) : 0)
+                ? (battle.KingStunned && battle.Outcome == BattleOutcome.Won ? Math.Max(0, settings.DecidingNote - battle.StunnedNote) : 0)
                 : Math.Max(0, settings.NoteCount - battle.LastClosedNote - 1);
             result.Phases[result.FinalPhase - 1].goalRemaining = result.GoalRemaining;
             if (result.Cleared) result.Phases[3].transitionNote = endNote;

@@ -460,11 +460,13 @@ namespace StringAsASword.Tests
             game.Battle.Advance(game.Timeline.TimeOf(game.Song.NoteCount - 1) + game.Song.GoodWindow + .001);
             yield return null; yield return null;
             // A death plays the knight's fall first; skipping it lands on the same card.
-            if (game.Battle.Outcome == BattleOutcome.Dead)
+            var outcome = game.Battle.Outcome;
+            if (outcome == BattleOutcome.Dead || outcome == BattleOutcome.Timeout)
             {
                 Assert.That(game.State, Is.EqualTo(PrototypeState.Dying));
                 Assert.That(screens.Showing, Is.EqualTo(BattleScreens.ScreenKind.None));
-                game.Death.Skip(); yield return null;
+                game.Death.Skip();
+                yield return null;
             }
             Assert.That(game.State, Is.EqualTo(PrototypeState.Finished));
             Assert.That(screens.Showing, Is.EqualTo(BattleScreens.ScreenKind.GameOver));

@@ -51,9 +51,24 @@ namespace StringAsASword.Core
         public double VisualOffset => song.VisualOffset;
         /// <summary>Song time at which the finale hands over to the epilogue: just after the last note (or its hold) ends.</summary>
         public double FinaleEndTime { get; private set; }
-        /// <summary>Song time of the finishing triplet's last strike: the king falls and the board is free to walk.</summary>
+        /// <summary>Song time of the finishing triplet's last note. The strikes themselves follow the player (<see cref="FinaleLastStrikeTime"/>).</summary>
         public double FinaleStrikeTime { get; private set; }
         public event System.Action FinaleStarted, EpilogueStarted;
+        /// <summary>One of the three finishing strikes was performed (index 0..2), by a J press or by the song.</summary>
+        public event System.Action<int> FinaleStrike;
+        private FinaleStrikes strikes;
+        /// <summary>All three finishing strikes are done: the king falls and the board is free to walk.</summary>
+        public bool FinaleStruck => strikes != null && strikes.Done;
+        /// <summary>The finishing notes are waiting at the judge line: a J press from the attack row performs the next strike.</summary>
+        public bool FinaleStrikesOpen => State == PrototypeState.Finale && strikes != null && !strikes.Done && strikes.Open(BattleTime(SongTime));
+        /// <summary>The knight stands on the row attacks reach from (the board's far row).</summary>
+        public bool OnAttackRow => Battle != null && Battle.Attacks.IsInRange(Session.Position);
+        /// <summary>Strikes performed so far (0..3).</summary>
+        public int FinaleStrikeCount => strikes?.Struck ?? 0;
+        /// <summary>Song time of the third strike; -inf until it is struck.</summary>
+        public double FinaleLastStrikeTime => FinaleStruck ? strikes.LastStrikeTime + judgeShift : double.NegativeInfinity;
+        // The king's fall after the third strike, before the epilogue may start.
+        private const double KingFallSeconds = 1.2, StrikeDeadlineLead = 1.5;
         public event System.Action<PlayerActionKind> FinaleTap;
         public ScheduledSongAudio Audio => audioPlayer;
         public PrototypeView View => view;
@@ -107,6 +122,12 @@ namespace StringAsASword.Core
             FinaleEndTime = System.Math.Max(end, hold) + .8;
             FinaleStrikeTime = Timeline.TimeOf(System.Math.Min(settings.FinishNote + 2, last));
             view.gameObject.AddComponent<FinaleDirector>().Initialize(this, view);
+            if (settings.HasFinale)
+            {
+                var notes = new double[FinaleStrikes.Count];
+                for (int i = 0; i < notes.Length; i++) notes[i] = Timeline.TimeOf(System.Math.Min(settings.FinishNote + i, last));
+                strikes = new FinaleStrikes(notes, settings.GoodWindow, settings.InputOffset, FinaleEndTime - StrikeDeadlineLead);
+            }
             death = view.gameObject.AddComponent<DeathDirector>(); death.Initialize(this, view);
             var prologue = Resources.Load<PrologueDefinition>(PrologueDefinition.ResourceName);
             if (prologue != null) { intro = view.gameObject.AddComponent<IntroDirector>(); intro.Initialize(this, view, prologue); }
@@ -127,6 +148,7 @@ namespace StringAsASword.Core
             Combat.DamageResolved += view.ShowDamage;
             Phases.PhaseUnlocked += view.ShowPhase;
             Battle.Resonance.Ignited += view.ShowIgnition; Battle.Resonance.GhostStrike += view.ShowGhostStrike;
+            Battle.Resonance.Cadence += OnCadence;
         }
         private void Detach()
         {
@@ -136,6 +158,13 @@ namespace StringAsASword.Core
             Combat.DamageResolved -= view.ShowDamage;
             Phases.PhaseUnlocked -= view.ShowPhase;
             Battle.Resonance.Ignited -= view.ShowIgnition; Battle.Resonance.GhostStrike -= view.ShowGhostStrike;
+            Battle.Resonance.Cadence -= OnCadence;
+        }
+        // A cadence (a perfect on the resonance's last note): the HUD answers and the crown throws a bigger burst.
+        private void OnCadence(int note)
+        {
+            view.ShowCadence();
+            if (view.BossCrown != null) view.BossCrown.ChipBurst();
         }
         /// <summary>Puts <paramref name="battle"/> on the board: the presenters follow it from the next frame.</summary>
         private void Bind(BattleSession battle, IBeatTimeline timeline)
@@ -167,7 +196,7 @@ namespace StringAsASword.Core
             SaveRun("Restarted");
             StopTutorial(); Bind(mainBattle, mainTimeline);
             input.Clear(); audioPlayer.Stop(); clock.Stop();
-            CurrentBeat = -1; SessionId++;
+            CurrentBeat = -1; SessionId++; strikes?.Reset();
             runSaved = false; ResumeAt = CountdownEnd = double.NegativeInfinity;
             Battle.Reset(SessionId, stage.NoiseSeed);
             ApplySwitches();
@@ -253,7 +282,7 @@ namespace StringAsASword.Core
             // The knight stays where the tutorial left it, so the song does not open with it jumping to the start cell.
             var knight = Battle.Session.Position;
             Bind(mainBattle, mainTimeline);
-            CurrentBeat = -1; runSaved = false; ResumeAt = CountdownEnd = double.NegativeInfinity;
+            CurrentBeat = -1; runSaved = false; ResumeAt = CountdownEnd = double.NegativeInfinity; strikes?.Reset();
             Battle.Reset(SessionId, stage.NoiseSeed, knight);
             // Bind reset the visuals while the song's battle still stood on its old cell (g1), snapping the knight there;
             // set them again from the carried-over cell so nothing moves.
@@ -278,10 +307,13 @@ namespace StringAsASword.Core
         public void StartSession()
         {
             SaveRun("Restarted");
+#if UNITY_EDITOR
+            devEndingInvincible = false;
+#endif
             StopTutorial(); Bind(mainBattle, mainTimeline);
             if (intro != null && intro.Playing) intro.Stop();
             input.Clear(); audioPlayer.Stop();
-            CurrentBeat = -1; SessionId++;
+            CurrentBeat = -1; SessionId++; strikes?.Reset();
             runSaved = false; ResumeAt = CountdownEnd = double.NegativeInfinity;
             Battle.Reset(SessionId, stage.NoiseSeed);
             Battle.SkipToPhase(GameFlow.StartPhase);
@@ -317,7 +349,7 @@ namespace StringAsASword.Core
             StopTutorial(); Bind(mainBattle, mainTimeline);
             if (intro != null && intro.Playing) intro.Stop();
             input.Clear(); audioPlayer.Stop();
-            CurrentBeat = -1; SessionId++;
+            CurrentBeat = -1; SessionId++; strikes?.Reset();
             runSaved = false; ResumeAt = CountdownEnd = double.NegativeInfinity;
             Battle.Reset(SessionId, stage.NoiseSeed);
             Battle.SkipToPhase(4);
@@ -325,6 +357,8 @@ namespace StringAsASword.Core
             ApplyInputSync(); Battle.Invincible = true; Battle.Advance(BattleTime(from));
             Battle.DevPrimeFinishingBlow();
             clock.Start(.30 - from);
+            // The king fights on after the blow (desperation): F9 stays a safe ending test, also across pause settings and F8.
+            devEndingInvincible = true;
             ApplySwitches();
             previousTime = SongTime;
             State = PrototypeState.Playing; view.ResetFeedback();
@@ -385,9 +419,13 @@ namespace StringAsASword.Core
             Battle.HealOnNoise = GameFlow.Difficulty == GameDifficulty.Easy;
 #if UNITY_EDITOR
             // DEV-F8-INVINCIBLE (editor only, compiled out of builds; remove before release).
-            if (devF8Invincible) Battle.Invincible = true;
+            if (devF8Invincible || devEndingInvincible) Battle.Invincible = true;
 #endif
         }
+#if UNITY_EDITOR
+        // F9 ending skip: invincible until the next session starts.
+        private bool devEndingInvincible;
+#endif
 #if UNITY_EDITOR
         // DEV-F8-INVINCIBLE (editor only, compiled out of builds; remove before release).
         // Kept across restarts until F8 is pressed again or play mode ends; no developer mode needed.
@@ -398,7 +436,7 @@ namespace StringAsASword.Core
         {
             devF8Invincible = !devF8Invincible;
             // Off: back to what the run would have without F8 (the developer switch, or the always-safe tutorial).
-            Battle.Invincible = devF8Invincible || GameFlow.Invincible || InTutorialBattle;
+            Battle.Invincible = devF8Invincible || devEndingInvincible || GameFlow.Invincible || InTutorialBattle;
             Debug.Log($"[DEV] F8 invincible: {(devF8Invincible ? "ON" : "OFF")}");
         }
 #endif
@@ -520,9 +558,13 @@ namespace StringAsASword.Core
             double time = clock.ToSongTime(request.DspTime);
             if (State == PrototypeState.Finale || State == PrototypeState.Epilogue)
             {
+                // The finishing notes wait at the judge line: each J press from the attack row performs one; there is no way to miss.
+                if (State == PrototypeState.Finale && request.Kind == PlayerActionKind.Attack && strikes != null &&
+                    strikes.Press(BattleTime(time), OnAttackRow, out int strike))
+                { FinaleStrike?.Invoke(strike); return; }
                 FinaleTap?.Invoke(request.Kind);
-                // After the finishing triplet the knight walks the board freely until the epilogue takes over.
-                if (State == PrototypeState.Finale && request.Kind == PlayerActionKind.Move && time >= FinaleStrikeTime)
+                // The whole finale is walked freely, off the beat: to the attack row for the strikes, anywhere after them.
+                if (State == PrototypeState.Finale && request.Kind == PlayerActionKind.Move)
                     Session.MoveFreely(request.Direction);
                 return;
             }
@@ -557,14 +599,19 @@ namespace StringAsASword.Core
 #endif
                 audioPlayer.Schedule();
                 Battle.Advance(BattleTime(time));
-                if (State == PrototypeState.Finale && time >= FinaleEndTime)
+                // The song performs the strikes still left when it is about to end; at most one per frame, the triplet's spacing keeps them apart.
+                if (State == PrototypeState.Finale && strikes != null && strikes.Advance(BattleTime(time), out int auto))
+                    FinaleStrike?.Invoke(auto);
+                // The epilogue never starts before the king has had its fall after the third strike.
+                if (State == PrototypeState.Finale && time >= FinaleEndTime && FinaleStruck && time >= FinaleLastStrikeTime + KingFallSeconds)
                 { State = PrototypeState.Epilogue; EpilogueStarted?.Invoke(); }
                 else if (Battle.Outcome == BattleOutcome.Won && Battle.Settings.HasFinale && (State == PrototypeState.Playing || State == PrototypeState.CountIn))
                 {
                     // Won on the finishing run: keep the song and the notes going, without judgement.
+                    strikes?.Reset();
                     State = PrototypeState.Finale; SaveRun("Completed"); FinaleStarted?.Invoke();
                 }
-                else if (Battle.Outcome == BattleOutcome.Dead && !InTutorialBattle && (State == PrototypeState.Playing || State == PrototypeState.CountIn))
+                else if ((Battle.Outcome == BattleOutcome.Dead || Battle.Outcome == BattleOutcome.Timeout) && !InTutorialBattle && (State == PrototypeState.Playing || State == PrototypeState.CountIn))
                 {
                     // The last hit freezes the board; the song plays on quietly under the knight's fall (DeathDirector), then FinishDeath.
                     clock.Stop(); input.Clear(); State = PrototypeState.Dying;

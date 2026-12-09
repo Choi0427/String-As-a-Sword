@@ -5,7 +5,7 @@ namespace StringAsASword.Presentation
 {
     /// <summary>
     /// The boss as a 2D picture looming behind the board (ArtSet.bossImage), until a king model is delivered.
-    /// It breathes, flinches when hit, slumps once stunned and sinks away in the finale. Presentation only.
+    /// It breathes, flinches when hit, goes dark and still once its HP is empty (switched off, though its attacks go on), slumps after the last finishing strike and sinks away. Presentation only.
     /// </summary>
     public sealed class BossPortrait : MonoBehaviour
     {
@@ -19,6 +19,9 @@ namespace StringAsASword.Presentation
         private Vector2 home;
         private float hurtAge = HitSeconds, down;
         public float Alpha => image.color.a;
+        private const float DimSeconds = 1, DimBrightness = .35f;
+        /// <summary>0 = normal, 1 = switched off: rises over a second while the boss HP is empty, back to 0 on a new session.</summary>
+        public float Dim { get; private set; }
 
         // "잡음 필요" over the boss when an attack lands without resonance (Orbit, the battle screens' font): pops in, drifts up, fades.
         private const string MissWord = "잡음 필요";
@@ -84,7 +87,7 @@ namespace StringAsASword.Presentation
             float t = missAge / MissSeconds;
             missRect.anchoredPosition = new Vector2(0, rect.sizeDelta.y * MissHeightShare + MissRise * t);
             missRect.localScale = Vector3.one * (1 + .25f * Mathf.Clamp01(1 - missAge / MissPopSeconds));
-            // Counter the portrait's stun tilt so the word stays level.
+            // Counter the portrait's tilt (finale slump) so the word stays level.
             missRect.localRotation = Quaternion.Inverse(rect.localRotation);
             var color = MissColor; color.a = Mathf.Clamp01((MissSeconds - missAge) / MissFadeSeconds);
             missLabel.color = color;
@@ -94,15 +97,18 @@ namespace StringAsASword.Presentation
         {
             hurtAge = HitSeconds;
             missAge = MissSeconds;
+            Dim = 0;
             ApplyHitEffect(0);
             ApplyMiss();
         }
 
         private void ApplyHitEffect(float strength)
         {
-            float shade = game.Battle.KingStunned ? .55f : 1;
+            // Boss HP empty: the king is switched off, darker as Dim rises (the finale's slump starts from this look).
+            float bright = Mathf.Lerp(1, DimBrightness, Dim);
+            Color tint = new Color(bright, bright, bright);
             float hit = Mathf.Lerp(1, HitAlpha, strength);
-            image.color = new Color(shade, shade, shade, (1 - down) * hit);
+            image.color = new Color(tint.r, tint.g, tint.b, (1 - down) * hit);
             if (flashMaterial != null) flashMaterial.SetFloat(FlashAmount, 0);
         }
 
@@ -142,14 +148,17 @@ namespace StringAsASword.Presentation
             float dt = Time.unscaledDeltaTime, time = Time.unscaledTime;
             hurtAge += dt;
             if (game.State != PrototypeState.Paused) missAge += dt;
-            bool gone = game.State == PrototypeState.Finale || game.State == PrototypeState.Epilogue;
+            // The slump and the fall start at the third finishing strike, not when the finale begins.
+            bool gone = (game.State == PrototypeState.Finale && game.FinaleStruck) || game.State == PrototypeState.Epilogue;
             down = gone ? Mathf.Min(1, down + dt / 1.2f) : 0;
-            bool stunned = game.Battle.KingStunned;
+            Dim = game.Battle.KingStunned ? Mathf.MoveTowards(Dim, 1, dt / DimSeconds) : 0;
             float flinch = Mathf.Clamp01(1 - hurtAge / HitSeconds);
-            Vector2 offset = new Vector2(Mathf.Sin(time * 61) * 9 * flinch, 5 * Mathf.Sin(time * 1.3f));
-            if (stunned) offset.x += 4 * Mathf.Sin(time * 9);
+            // Switched off, the idle sway stops.
+            Vector2 offset = new Vector2(Mathf.Sin(time * 61) * 9 * flinch, 5 * Mathf.Sin(time * 1.3f) * (1 - Dim));
+            float slump = Mathf.SmoothStep(0, 1, down * 3);
+            offset.x += 4 * Mathf.Sin(time * 9) * slump;
             rect.anchoredPosition = home + offset + Vector2.down * (down * down * rect.sizeDelta.y * .5f);
-            rect.localRotation = Quaternion.Euler(0, 0, stunned ? 4 * Mathf.Sin(time * 1.7f) - 3 : 0);
+            rect.localRotation = Quaternion.Euler(0, 0, slump * (4 * Mathf.Sin(time * 1.7f) - 3));
             ApplyHitEffect(flinch);
             ApplyMiss();
         }

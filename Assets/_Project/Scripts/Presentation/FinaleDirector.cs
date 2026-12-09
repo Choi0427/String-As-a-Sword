@@ -1,11 +1,13 @@
 using StringAsASword.Core;
+using StringAsASword.Player;
+using StringAsASword.Rhythm;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace StringAsASword.Presentation
 {
     /// <summary>
-    /// Everything after the boss HP is emptied: the stunned king, the finishing triplet with light breaking through the
+    /// Everything after the boss HP is emptied: the desperate king (still attacking until the finishing run), the finishing triplet (three J strikes the player performs, none can be missed) with light breaking through the
     /// centre of the board, the centre bursting open when the song ends, the white world where the knight walks freely
     /// toward one noise, the noise fading away at its touch, a short plain white, the ending picture cut in all at once,
     /// and the return to the white menu.
@@ -39,6 +41,7 @@ namespace StringAsASword.Presentation
         private UnityEngine.UI.RawImage epilogueView, bloom;
         private Texture2D bloomTexture;
         private CutscenePlayer cutscene;
+        private KeyPromptCard prompt;
         private UnityEngine.UI.Image endingImage;
         private float endingAge = -1;
         private AudioSource noiseSource, boomSource;
@@ -115,6 +118,10 @@ namespace StringAsASword.Presentation
             bloomTexture.SetPixels32(pixels); bloomTexture.Apply();
             bloom = PrototypeView.MakeRect(layer, "Burst Light", Vector2.zero, Vector2.zero).gameObject.AddComponent<UnityEngine.UI.RawImage>();
             bloom.texture = bloomTexture; bloom.raycastTarget = false;
+            // J, until the first finishing strike (the same card as the prologue's J prompt); the white covers it later.
+            prompt = new KeyPromptCard(layer, "Strike Prompt", view.Art, view.LatinFont, 84, 40, 36);
+            prompt.SetKeyIcon("J", view.Art.promptJKeyIcon);
+            prompt.Rect.anchoredPosition = new Vector2(0, -250);
             white = FullScreen("White", Color.white);
             var font = UiFonts.Korean(view.Art.menuFont, view.LatinFont);
             cutscene = layer.gameObject.AddComponent<CutscenePlayer>();
@@ -141,11 +148,22 @@ namespace StringAsASword.Presentation
             noiseSource.clip = noiseClip; noiseSource.loop = true; noiseSource.playOnAwake = false; noiseSource.volume = 0;
             boomSource = gameObject.AddComponent<AudioSource>();
             boomSource.playOnAwake = false; boomSource.loop = false; boomSource.spatialBlend = 0;
-            game.FinaleTap += _ => view.Pulse();
+            game.FinaleTap += OnTap; game.FinaleStrike += OnStrike;
             ResetVisuals();
+        }
+        // J presses that perform a strike arrive as FinaleStrike. Any other key pulses the rims; a J that does nothing
+        // (off the attack row, or before the notes are at the line) only flickers.
+        private void OnTap(PlayerActionKind kind) { if (kind != PlayerActionKind.Attack) view.Pulse(); else view.Tap(); }
+        private void OnStrike(int strike)
+        {
+            lastFinishHit = strike; flashAge = 0;
+            // Not a judged note: the sword swings and the screen flashes, no grade is written.
+            view.ShowStrike(new ActionResult(PlayerActionKind.Attack, new TimingResult(game.Battle.Settings.FinishNote + strike, 0, Judgement.Perfect),
+                game.Session.Position, ActionRejection.None));
         }
         private void ResetVisuals()
         {
+            prompt.Hide(); promptLeft = -1; board.AttackRowGuide = false;
             SetAlpha(flash, 0); SetAlpha(whiteCover, 0); SetAlpha(white, 0); SetAlpha(exitWhite, 0);
             epilogueView.gameObject.SetActive(false); bloom.gameObject.SetActive(false);
             flashAge = 10; epilogueAge = 0; exitAge = -1; endingAge = -1; lastFinishHit = -1;
@@ -170,19 +188,48 @@ namespace StringAsASword.Presentation
             double time = game.SongTime;
             flashAge += Time.unscaledDeltaTime;
             SetAlpha(flash, .55f * Mathf.Exp(-12 * flashAge));
+            ShowPrompt(time);
 
             if (game.State == PrototypeState.Finale)
             {
-                // One strike per note of the finishing triplet, then the king goes down.
-                for (int hit = 0; hit < 3; hit++)
-                    if (hit > lastFinishHit && time >= game.Timeline.TimeOf(settings.FinishNote + hit))
-                    { lastFinishHit = hit; flashAge = 0; view.Pulse(); }
-                board.SetKingDown((float)((time - game.FinaleStrikeTime) / 1.2));
-                // From the last strike to the end of the song the centre cracks and white light leaks through, brighter and brighter.
-                float leak = (float)((time - game.FinaleStrikeTime) / System.Math.Max(.5, game.FinaleEndTime - game.FinaleStrikeTime));
-                board.BreakOverride = 2 + Mathf.Clamp01(leak);
+                // The player's three strikes (OnStrike) lead the way: the king goes down from the third.
+                if (game.FinaleStruck)
+                {
+                    double sinceLast = time - game.FinaleLastStrikeTime;
+                    board.SetKingDown((float)(sinceLast / 1.2));
+                    // From the last strike to the end of the song the centre cracks and white light leaks through, brighter and brighter.
+                    board.BreakOverride = 2 + Mathf.Clamp01((float)(sinceLast / System.Math.Max(.5, game.FinaleEndTime - game.FinaleLastStrikeTime)));
+                }
+                else { board.SetKingDown(0); board.BreakOverride = 2; }
             }
             else if (game.State == PrototypeState.Epilogue) Epilogue();
+        }
+        /// <summary>
+        /// The finishing run is announced: the boss is empty and the song is in its last bar before the strikes (or the strikes
+        /// are waiting). The attack row lights up and "J 벤다 ×3" counts the strikes left, until the third.
+        /// </summary>
+        public bool StrikeCall
+        {
+            get
+            {
+                var battle = game.Battle;
+                if (battle == null || !battle.Settings.HasFinale || game.InTutorialBattle) return false;
+                if (game.State == PrototypeState.Finale) return !game.FinaleStruck;
+                return game.State == PrototypeState.Playing && battle.KingStunned && battle.Outcome == Combat.BattleOutcome.Running &&
+                    battle.LastClosedNote + 1 >= battle.Settings.FinishNote - StrikeCallNotes;
+            }
+        }
+        /// <summary>How many notes before the finishing note the call starts.</summary>
+        public const int StrikeCallNotes = 4;
+        private int promptLeft = -1;
+        private void ShowPrompt(double time)
+        {
+            bool call = StrikeCall;
+            board.AttackRowGuide = call;
+            if (!call) { if (prompt.Visible) prompt.Hide(); promptLeft = -1; return; }
+            int left = FinaleStrikes.Count - game.FinaleStrikeCount;
+            if (!prompt.Visible || left != promptLeft) { promptLeft = left; prompt.Show("J", "벤다 ×" + left); }
+            prompt.Pulse((float)((time / game.Timeline.SecondsPerBeat) % 1));
         }
         private void Epilogue()
         {
@@ -246,9 +293,10 @@ namespace StringAsASword.Presentation
                 roam += new Vector3(move.x, 0, move.y) * RoamSpeed * dt;
                 roam.x = Mathf.Clamp(roam.x, -RoamBounds, RoamBounds); roam.z = Mathf.Clamp(roam.z, -RoamBounds, RoamBounds);
                 board.PlayerTransform.localPosition = new Vector3(roam.x, .08f * Mathf.Sin(Time.unscaledTime * 2.2f), roam.z);
-                // Wherever it goes, the knight keeps looking at the noise (its front is +z at no turn).
+                // In the white world the knight keeps looking at the noise (its front is +z at no turn). It turns only once
+                // the white has covered the screen: while the board bursts it keeps the way it was facing.
                 Vector3 toNoise = new Vector3(noiseAt.x - roam.x, 0, noiseAt.z - roam.z);
-                if (toNoise.sqrMagnitude > 1e-6f) board.PlayerTransform.localRotation = Quaternion.LookRotation(toNoise);
+                if (entered && toNoise.sqrMagnitude > 1e-6f) board.PlayerTransform.localRotation = Quaternion.LookRotation(toNoise);
             }
             if (entered && !touched)
             {

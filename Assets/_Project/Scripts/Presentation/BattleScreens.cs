@@ -33,7 +33,7 @@ namespace StringAsASword.Presentation
         /// <summary>The key guide shows 'J 공격' in its resonance-on picture.</summary>
         public bool JResonant { get; private set; }
         private Panel pause, gameOver;
-        private TMP_Text gameOverTitle;
+        private TMP_Text gameOverTitle, gameOverSubtitle, gameOverStats;
         private SettingsPanel settings;
         /// <summary>The settings panel.</summary>
         public SettingsPanel Settings => settings;
@@ -112,6 +112,11 @@ namespace StringAsASword.Presentation
                 new Item("첫 수부터", 836.5f, 502.26f, 248, game.RestartFromMenu),
                 new Item("메인 메뉴", 836, 596.26f, 248, game.QuitGame));
             gameOverTitle = gameOver.Title;
+            // A subtitle under the title (the song ran out) and one small stats line under the items; both live on the card.
+            var card = gameOver.Title.transform.parent;
+            gameOverSubtitle = Label(TopLeft(Rect(frame, "Game Over Subtitle"), 660, 466, 600, 40), "", 30, HoverBox, TextAlignmentOptions.Center, itemFont);
+            gameOverStats = Label(TopLeft(Rect(frame, "Game Over Stats"), 660, 700, 600, 36), "", 26, HoverBox, TextAlignmentOptions.Center, itemFont);
+            gameOverSubtitle.transform.SetParent(card, true); gameOverStats.transform.SetParent(card, true);
             // No extra darkening: the pause blur stays as it is behind the settings card.
             settings = SettingsPanel.Create(frame, art, dim: false);
             settings.Closed += game.ApplySettings;
@@ -150,6 +155,8 @@ namespace StringAsASword.Presentation
                         state == PrototypeState.Tutorial;
                     var resonance = game.Battle?.Resonance;
                     JResonant = playing && resonance != null && !resonance.Halted && resonance.Busy(game.Battle.LastClosedNote + 1);
+                    // The finishing strikes are J's: lit while a press would strike (the notes wait, the knight is on the attack row).
+                    if (game.FinaleStrikesOpen && game.OnAttackRow) JResonant = true;
                     jAttackOn.enabled = JResonant; jAttackOff.enabled = !JResonant;
                 }
             }
@@ -176,7 +183,20 @@ namespace StringAsASword.Presentation
             pause.SetActive(shown == pause && !blurNow); gameOver.SetActive(shown == gameOver);
             if (blurNow) capturing = StartCoroutine(CaptureBlur());
             if (screen == ScreenKind.GameOver)
-                gameOverTitle.text = game.Battle.Outcome == BattleOutcome.Won ? "CLEARED" : "FALLEN";
+            {
+                var outcome = game.Battle.Outcome;
+                gameOverTitle.text = outcome == BattleOutcome.Won ? "CLEARED" : "FALLEN";
+                bool failed = outcome != BattleOutcome.Won;
+                gameOverSubtitle.text = "";
+                gameOverSubtitle.gameObject.SetActive(false);
+                var session = game.Session;
+                // Hold releases count, as they do in the streak.
+                int perfects = session.PerfectCount + session.HoldPerfectCount;
+                int judged = perfects + session.GoodCount + session.MissCount + session.HoldGoodCount + session.HoldMissCount;
+                int percent = judged == 0 ? 0 : Mathf.RoundToInt(100f * perfects / judged);
+                gameOverStats.text = $"PERFECT {percent}% · 최대 연속 {session.BestPerfectStreak}";
+                gameOverStats.gameObject.SetActive(failed);
+            }
         }
         private IEnumerator CaptureBlur()
         {

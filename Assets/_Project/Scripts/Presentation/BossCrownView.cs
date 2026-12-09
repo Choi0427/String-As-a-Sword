@@ -39,6 +39,7 @@ namespace StringAsASword.Presentation
         public float BladeGlow(int index) => bladeGlow[index];
         public float Seam(int index) => seam[index];
         public Material Material => material;
+        private float Dim => portrait != null ? portrait.Dim : 0;
 
         private sealed class Chip { public RectTransform rect; public Image image; public Vector2 velocity; public float age; }
 
@@ -57,7 +58,7 @@ namespace StringAsASword.Presentation
             image.sprite = sprite; image.raycastTarget = false;
             material = new Material(art.crownMaterial) { name = "Crown (instance)", hideFlags = HideFlags.DontSave };
             material.SetTexture(RegionId, art.crownRegions); material.SetTexture(SpentId, art.crownSpent);
-            // The ring and the hooks stay lit even when the king falls: the art's last state (CrownStates/4.png) keeps them.
+            // The ring and the hooks stay lit while the king fights (and when it falls: CrownStates/4.png); only the switched-off look (Dim) turns them off.
             material.SetVector(BodyId, new Vector4(0, 1, 0, 0));
             image.material = material;
             Snap();
@@ -122,7 +123,9 @@ namespace StringAsASword.Presentation
             shakeAge += dt;
             float shake = shakeSize * Mathf.Clamp01(1 - shakeAge / shakeSeconds);
             rect.anchoredPosition = home + Random.insideUnitCircle * shake;
-            image.color = new Color(1, 1, 1, portrait != null ? portrait.Alpha : 1);
+            // The switched-off king (boss HP empty): the crown dims with the portrait.
+            float bright = Mathf.Lerp(1, .35f, Dim);
+            image.color = new Color(bright, bright, bright, portrait != null ? portrait.Alpha : 1);
             UpdateChips(dt);
             Apply(time);
         }
@@ -133,18 +136,30 @@ namespace StringAsASword.Presentation
             material.SetVector(BladeFlashId, new Vector4(bladeFlash[0], bladeFlash[1], bladeFlash[2], bladeFlash[3]));
             material.SetVector(SeamFillId, new Vector4(seam[0], seam[1], seam[2], 0));
             var noise = new Vector4();
-            for (int k = 0; k < 3; k++) noise[k] = crackling[k] ? .55f + .45f * seamBurst[k] : 0;
+            for (int k = 0; k < 3; k++) noise[k] = crackling[k] ? (.55f + .45f * seamBurst[k]) * (1 - Dim) : 0;
             material.SetVector(SeamNoiseId, noise);
-            // The glow breathes with the boss picture (BossPortrait sways at the same rate).
-            material.SetFloat(GlowBoostId, .3f + .08f * Mathf.Sin(time * 1.3f));
+            // The glow breathes with the boss picture (BossPortrait sways at the same rate); a switched-off king has none, and the body halo goes with it.
+            material.SetFloat(GlowBoostId, (.3f + .08f * Mathf.Sin(time * 1.3f)) * (1 - Dim));
+            material.SetVector(BodyId, new Vector4(0, 1 - Dim, 0, 0));
         }
         // A hit took a slice off blade i: flash it, shake the crown and drop a few chips from the cut.
         private void Cut(int index, bool spent)
         {
             bladeFlash[index] = 1;
             Shake(spent ? 5 : 2.5f, spent ? .28f : .12f);
-            Vector2 front = Local(CrownLayout.BladeFront(index, bladeTarget[index]));
-            for (int i = 0, count = spent ? 6 : 3; i < count; i++)
+            SpawnChips(Local(CrownLayout.BladeFront(index, bladeTarget[index])), spent ? 6 : 3);
+        }
+        /// <summary>A cadence (perfect on the resonance's last note): a bigger burst of chips from the blade being cut, and a harder shake.</summary>
+        public void ChipBurst()
+        {
+            int index = 3;
+            while (index > 0 && bladeTarget[index] >= 1) index--;
+            Shake(4, .2f);
+            SpawnChips(Local(CrownLayout.BladeFront(index, bladeTarget[index])), 12);
+        }
+        private void SpawnChips(Vector2 front, int count)
+        {
+            for (int i = 0; i < count; i++)
             {
                 float size = Random.Range(2.5f, 4.5f);
                 var chip = PrototypeView.MakeRect(rect, "Chip", front + new Vector2(Random.Range(-4f, 4f), 0), new Vector2(size, size));

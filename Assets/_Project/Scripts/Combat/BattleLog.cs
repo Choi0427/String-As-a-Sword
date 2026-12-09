@@ -13,7 +13,8 @@ namespace StringAsASword.Combat
     {
         // v2: inputs can be key releases (hold notes).
         // battle-9: no HP floors or noise goals; resonance.
-        private const string RuntimeVersion = "battle-9/xorshift32-v2";
+        // battle-12: desperation - the king keeps attacking after the boss HP is empty, and dying then fails; older logs replay differently.
+        private const string RuntimeVersion = "battle-12/xorshift32-v2";
         [Serializable] private sealed class Line
         {
             public string type, chartHash, configHash, runtimeVersion = RuntimeVersion;
