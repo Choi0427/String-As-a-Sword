@@ -149,5 +149,17 @@ namespace StringAsASword.Tests
             Assert.That(PrologueDefinition.CheckLength("Cue_B", 20 * spb - .005, 20, spb), Is.Null, "Within 10 ms.");
             Assert.That(PrologueDefinition.CheckLength("Cue_B", 20 * spb - .1, 20, spb), Does.Contain("shorter"));
         }
+        /// <summary>
+        /// A build holds only the shader variants its material assets use. The prologue's opaque pieces are made from this
+        /// asset; made by switching keywords on the boss's see-through material they were not drawn in builds (2026-12-10).
+        /// </summary>
+        [Test] public void TheOpaquePieceMaterialIsAnAssetSoItsShaderVariantIsInBuilds()
+        {
+            var template = Resources.Load<Material>(IntroDirector.SideTemplateName);
+            Assert.That(template, Is.Not.Null, "Resources/" + IntroDirector.SideTemplateName + ".mat is missing.");
+            Assert.That(template.shader.name, Is.EqualTo("Universal Render Pipeline/Lit"));
+            Assert.That(template.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT"), Is.False, "It must be opaque.");
+            Assert.That(template.renderQueue, Is.LessThan(2500), "It must draw with the opaque geometry.");
+        }
     }
 }
