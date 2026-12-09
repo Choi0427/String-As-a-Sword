@@ -53,7 +53,7 @@ namespace StringAsASword.Tests
             var palette = new List<string> { PrologueDefinition.ClockName, PrologueDefinition.PlaceName, PrologueDefinition.NoiseName, PrologueDefinition.DistortionName,
                 PrologueDefinition.StrainName, PrologueDefinition.PluckName, PrologueDefinition.TunerSlamName,
                 PrologueDefinition.ChainPullName, PrologueDefinition.ChainStopName };
-            for (int i = 1; i <= 5; i++) palette.Add(PrologueDefinition.LaneNoteName(i));
+            for (int i = 1; i <= 5; i++) palette.Add(PrologueDefinition.BassNoteName(i));
             var all = new List<IntroDirector.Cue>();
             all.AddRange(IntroDirector.SectionACues()); all.AddRange(IntroDirector.WaitBarCues()); all.AddRange(IntroDirector.SectionBCues());
             foreach (var cue in all) Assert.That(palette, Does.Contain(cue.Clip), $"beat {cue.Beat}: {cue.Clip}");
@@ -87,27 +87,50 @@ namespace StringAsASword.Tests
             Assert.That(hits[0].Beat, Is.EqualTo(23f), "one beat after the knight is pinned (22)");
             Assert.That(hits[0].Volume, Is.GreaterThan(0));
         }
-        [Test] public void EachStaffLinePlaysItsGuitarStringOnceInFlightOrderAfterTheTear()
+        [Test] public void TheStaffFormsToABassLineInFSharpMinorOnTheEighthNotes()
         {
-            var notes = IntroDirector.SectionBCues().FindAll(c => c.Clip.StartsWith("lane_"));
+            var b = IntroDirector.SectionBCues();
+            Assert.That(b.Exists(c => c.Clip.StartsWith("lane_")), Is.False, "No guitar notes as the staff forms.");
+            var notes = b.FindAll(c => c.Clip.StartsWith("bass_"));
             Assert.That(notes.Count, Is.EqualTo(5));
+            // Pitch classes of F# natural minor (C = 0): F# G# A B C# D E.
+            var key = new[] { 6, 8, 9, 11, 1, 2, 4 };
+            double spb = 60.0 / 87;
             for (int i = 0; i < notes.Count; i++)
             {
-                Assert.That(notes[i].Clip, Is.EqualTo(PrologueDefinition.LaneNoteName(i + 1)));
-                Assert.That(notes[i].Beat, Is.EqualTo(4 + .55f * i).Within(.00001f));
+                Assert.That(notes[i].Clip, Is.EqualTo(PrologueDefinition.BassNoteName(i + 1)));
+                Assert.That(notes[i].Beat, Is.EqualTo(4 + .5f * i).Within(.00001f), "One note a line, on the eighth notes from the lanes' downbeat.");
+                Assert.That(notes[i].Unless, Is.EqualTo(PrologueDefinition.CueBName), "A composed section B plays instead.");
                 Assert.That(notes[i].Volume, Is.GreaterThan(0));
+                if (i > 0) Assert.That(notes[i].Volume, Is.LessThan(notes[0].Volume), "The root a little louder.");
+                int pitch = (int)System.Math.Round(69 + 12 * System.Math.Log(PrologueDefinition.BassHz[i] / 440.0, 2));
+                Assert.That(key, Does.Contain(((pitch % 12) + 12) % 12), $"Note {i} is in F# minor.");
             }
+            Assert.That(System.Math.Round(69 + 12 * System.Math.Log(PrologueDefinition.BassHz[0] / 440.0, 2)) % 12, Is.EqualTo(6), "It opens on F#.");
+            Assert.That(notes[4].Beat + 3.2 / spb, Is.LessThan(12), "It has rung out before the cut to the face shot.");
         }
-        [Test] public void StaffNotesReuseTheFiveRemainingMenuStrings()
+        [Test] public void BassNotesAreSynthesisedUntilRecordedAndSectionBIsItsOwnSlot()
         {
-            for (int i = 1; i < MenuStrings.Tuning.Length; i++)
+            Assert.That(data.Clip(PrologueDefinition.CueBName), Is.Null);
+            for (int i = 1; i <= 5; i++)
             {
-                string key = PrologueDefinition.LaneNoteName(i);
-                var note = data.Clip(key);
+                string name = PrologueDefinition.BassNoteName(i);
+                var note = data.Clip(name);
                 Assert.That(note, Is.Not.Null);
-                Assert.That(note.name, Is.EqualTo("Menu string " + (i + 1)));
-                Assert.That(data.Clip(key), Is.SameAs(note));
+                Assert.That(note.name, Does.StartWith("Staff bass"));
+                Assert.That(data.Clip(name), Is.SameAs(note), "Rendered once.");
             }
+            var recorded = AudioClip.Create("Bass_Fs2", 480, 1, 48000, false);
+            var cue = AudioClip.Create("Cue_B", 480, 1, 48000, false);
+            try
+            {
+                data.bassNotes = new[] { recorded };
+                Assert.That(data.Clip(PrologueDefinition.BassNoteName(1)), Is.SameAs(recorded));
+                Assert.That(data.Clip(PrologueDefinition.BassNoteName(2)).name, Does.StartWith("Staff bass"), "Missing entries stay synthesised.");
+                data.cueB = cue;
+                Assert.That(data.Clip(PrologueDefinition.CueBName), Is.SameAs(cue));
+            }
+            finally { Object.DestroyImmediate(recorded); Object.DestroyImmediate(cue); }
         }
         [Test] public void TheKnightsSecondTryLandsBetweenTheBeatsOfAClockThatNeverStops()
         {
@@ -129,17 +152,20 @@ namespace StringAsASword.Tests
             for (int beat = 0; beat < 4; beat++) Assert.That(Clock(b, beat), Is.False, $"Silence while the string becomes the sword ({beat}).");
             Assert.That(Clock(b, 4), "The clock comes back with the lanes.");
         }
-        [Test] public void TheDiscardedNoiseComesBackDistortedEveryHalfBeatQuieterEachTime()
+        [Test] public void TheDiscardedNoiseComesBackWithTheJumpsCrackleEveryHalfBeatQuieterEachTime()
         {
-            var d = IntroDirector.SectionBCues().FindAll(c => c.Clip == PrologueDefinition.DistortionName);
+            var b = IntroDirector.SectionBCues();
+            // The crackle at the tear (beat 0) stands in for the pluck; the pieces come from 12.5.
+            var d = b.FindAll(c => c.Clip == PrologueDefinition.NoiseName && c.Beat >= 12);
             Assert.That(d, Has.Count.EqualTo(5));
             for (int i = 0; i < d.Count; i++)
             {
                 Assert.That(d[i].Beat, Is.EqualTo(12.5f + .5f * i).Within(1e-4f), $"Piece {i} comes on the half beat.");
+                Assert.That(d[i].Unless, Is.Null, "Always heard, pluck delivered or not.");
                 if (i > 0) Assert.That(d[i].Volume, Is.LessThan(d[i - 1].Volume), "Quieter as they spread.");
             }
-            Assert.That(d[0].Beat % 1, Is.EqualTo(.5f).Within(1e-4f), "The first is off the beat: the clock's beat 12 and 13 stay clear.");
-            Assert.That(d[0].Volume, Is.EqualTo(IntroDirector.DistortionVolume).Within(1e-4f));
+            Assert.That(d[0].Volume, Is.EqualTo(IntroDirector.NoiseVolume).Within(1e-4f), "As loud as the knight's off-beat landing.");
+            Assert.That(b.Exists(c => c.Clip == PrologueDefinition.StrainName || c.Clip == PrologueDefinition.DistortionName), Is.False);
         }
         [Test] public void APieceMayRunLongerThanItsBeatsButNotShorter()
         {

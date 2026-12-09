@@ -21,3 +21,13 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 50f3427cdb89460daca513446bcc0a10, type: 3}
   - {fileID: 8300000, guid: 5c42025237724a7ca27bafae72f76315, type: 3}
   volume: 0.12
+  stringStrain: {fileID: 0}
+  stringPluck: {fileID: 0}
+  cueA: {fileID: 8300000, guid: 97a5b0b4438bd38468b770a7e8d15189, type: 3}
+  cueWait: {fileID: 8300000, guid: 2b7094a82d817ce4cbad0d8aea0262f2, type: 3}
+  cueB: {fileID: 8300000, guid: 4c9d5c585b3a5304f9afe558cd04dfb0, type: 3}
+  bassNotes: []
+  cueVolume: 0.03
+  tutorialLoop: {fileID: 8300000, guid: 0906189f532b4dd458dc59cbc04db734, type: 3}
+  clockTick: {fileID: 0}
+  clockAccent: {fileID: 0}
