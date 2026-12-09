@@ -6,7 +6,8 @@ namespace StringAsASword.Presentation
 {
     /// <summary>
     /// The prologue (prologue revision R1-A..R7-A: one meaning per shot, no captions). rule: every piece hangs on a string
-    /// from the king, who lights the square it is to go to, and moves one square on a beat of the chess clock. offbeat:
+    /// from the king, who lights the square it is to go to on one beat; it moves there on the next (a ply every two beats
+    /// of the chess clock). offbeat:
     /// the king lights h3 for the knight; three times it jumps an L the other way, to e2. The first time on the beat (the
     /// wrong square), and the king's string puts it back; the second half a beat off (the noise is born of it), put back
     /// again; the third, half a beat off again, its own string slipping free. bind: six strings from the king catch it by
@@ -14,7 +15,8 @@ namespace StringAsASword.Presentation
     /// board; the noise is torn off it and thrown away into the dark; the lowest string lights up and the knight takes it
     /// in its hand. The player plucks that string with J (현을 뜯는다). string: it becomes the sword. lanes: the five left
     /// stretch across the board and become the lanes; the king takes his pieces away. face: the knight and the king alone,
-    /// the discarded noise settling on the board. Its last downbeat is the tutorial's (or the song's) start.
+    /// the discarded noise settling on the board, each
+    /// piece of it crackling, distorted, as it comes (the first off the beat). Its last downbeat is the tutorial's (or the song's) start.
     ///
     /// The picture is a pure function of the story beat (<see cref="IntroTimeline"/>). An intro camera renders the board
     /// world full screen; on the handover its pose and projection equal the battle's (board camera through the board
@@ -24,24 +26,31 @@ namespace StringAsASword.Presentation
     public sealed class IntroDirector : MonoBehaviour
     {
         // Story beats of the shots (see IntroTimeline.Shot).
-        private const float FirstPly = 4, Caught = 16, Pinned = 17, Glow = 28,
+        // rule: a ply every PlyBeats beats from FirstPly, each ordered a beat before it lands (the king orders on one beat,
+        // the piece obeys on the next). The knight's turn keeps that pattern: its order on 15, its first try on 16.
+        private const float FirstPly = 4, PlyBeats = 2, KnightOrder = 15, Glow = 28,
             TearStory = 36, Lanes = 40, Withdraw = 42, Face = 48, Settle = 52, Handover = 54, End = 56;
-        // The knight's three tries (offbeat): each an L to the left, landing on the beat (11), then off it (13.5), then a
-        // jump off the beat (15.5) that is caught in the air. After the first two the king puts it back on the beat.
-        private const float Try1 = 11, Back1 = 12, Try2 = 13.5f, Back2 = 14, Try3 = 15.5f;
+        // The knight's three tries (offbeat): each an L to the left, landing on the beat (16, a bar line: the right beat,
+        // the wrong square), then off it (18.5), then a jump off the beat (20.5) that is caught in the air (21) and pinned
+        // (22). After the first two the king puts it back on the beat.
+        private const float Try1 = KnightOrder + 1, Back1 = Try1 + 1, Try2 = Back1 + 1.5f, Back2 = Try2 + .5f, Try3 = Back2 + 1.5f,
+            Caught = Try3 + .5f, Pinned = Caught + 1;
         // When the king lights the square he wants for the knight (h3): from each order to just after the try against it.
-        private static readonly (float from, float to)[] KnightOrders = { (10, 11.3f), (12.1f, 13.7f), (14.1f, 15.7f) };
+        private static readonly (float from, float to)[] KnightOrders = { (KnightOrder, Try1 + .3f), (Back1 + .1f, Try2 + .2f), (Back2 + .1f, Try3 + .2f) };
         // The chain catches just before the knight reaches the top of its struggle.
         private const float StruggleCatch = .35f;
-        private static readonly float[] Struggles = { 22, 26 };
+        // Pinned, it strains against the strings on the king's two-beat pulse, until the lowest string lights (Glow).
+        private static readonly float[] Struggles = { Pinned + 2, Pinned + 4 };
         // Beat lists read every frame.
         private static readonly float[] Backs = { Back1, Back2 }, TryGathers = { Try1 - .5f, Try2 - .45f, Try3 },
             OrderEchoes = { Back1 - .45f, Back2 - .4f, Caught, Withdraw };
         private const float BossDepth = 7f, PieceScale = .75f;
-        // One ply on each beat 4-9, white and black in turn: the king plays both sides.
+        // One ply every two beats 4-14, white and black in turn: the king plays both sides.
         private static readonly (string from, string to)[] PlyMoves =
             { ("e7", "e5"), ("e2", "e4"), ("d7", "d6"), ("g2", "g3"), ("c8", "g4"), ("d2", "d3") };
         private static int Plies => PlyMoves.Length;
+        /// <summary>The story beat ply <paramref name="k"/> is set down on; the king orders it a beat before.</summary>
+        private static float PlyLand(int k) => FirstPly + PlyBeats * k;
 
         private PrototypeGame game;
         private PrototypeView view;
@@ -212,24 +221,24 @@ namespace StringAsASword.Presentation
         }
 
         // Camera keys: board-local position, look point, vertical field of view. The king stays within ±25° of front (A6-A).
-        // A cut only at 10, 17 (the slam), 28, 40 and 48; nothing moves while the waiting bar repeats (32-36).
+        // A cut only at 15 (the knight's turn), 22 (the slam), 28, 40 and 48; nothing moves while the waiting bar repeats (32-36).
         private struct Key { public Vector3 Pos, Look; public float Fov; public Key(Vector3 p, Vector3 l, float f) { Pos = p; Look = l; Fov = f; } }
         private Vector3 crownAt, bossMid, kingHand;
         private void RenderCamera(float s)
         {
             Vector3 g1 = Cell("g1");
             Key k; float shake = 0;
-            if (s < 7)
+            if (s < 12)
                 // rule: high over the board, every string running up out of the top of the frame.
-                k = Lerp(new Key(new Vector3(0, 12.5f, -6.5f), new Vector3(0, 0, .2f), 42), new Key(new Vector3(0, 10.0f, -9.2f), new Vector3(0, .3f, .8f), 44), Smooth(s, 0, 7));
-            else if (s < 10)
+                k = Lerp(new Key(new Vector3(0, 12.5f, -6.5f), new Vector3(0, 0, .2f), 42), new Key(new Vector3(0, 10.0f, -9.2f), new Vector3(0, .3f, .8f), 44), Smooth(s, 0, 12));
+            else if (s < KnightOrder)
                 // Up along the strings to the one who holds them.
-                k = Lerp(new Key(new Vector3(0, 10.0f, -9.2f), new Vector3(0, .3f, .8f), 44), new Key(new Vector3(0, 3.2f, -8.6f), Vector3.Lerp(bossMid, crownAt, .45f), 46), Smooth(s, 7, 9.6f));
+                k = Lerp(new Key(new Vector3(0, 10.0f, -9.2f), new Vector3(0, .3f, .8f), 44), new Key(new Vector3(0, 3.2f, -8.6f), Vector3.Lerp(bossMid, crownAt, .45f), 46), Smooth(s, 12, KnightOrder - .4f));
             else if (s < Pinned)
                 // offbeat: in front of the knight's corner, a little above: g1, e2 to its left and h3 to its right all in
                 // frame, the board's left on the screen's left. It holds through the catch: the strings come down from the
                 // top of the frame, from the king, onto the knight's legs.
-                k = Lerp(new Key(new Vector3(1.8f, 4.1f, -8.5f), new Vector3(2.0f, .8f, -2.4f), 38), new Key(new Vector3(1.9f, 3.9f, -8.0f), new Vector3(2.0f, 1.1f, -2.4f), 36), Smooth(s, 10, Pinned));
+                k = Lerp(new Key(new Vector3(1.8f, 4.1f, -8.5f), new Vector3(2.0f, .8f, -2.4f), 38), new Key(new Vector3(1.9f, 3.9f, -8.0f), new Vector3(2.0f, 1.1f, -2.4f), 36), Smooth(s, KnightOrder, Pinned));
             else if (s < Glow)
             {
                 // bind: cut on the slam, low and close on the pinned knight, the strings round its legs nailed into the board.
@@ -295,7 +304,11 @@ namespace StringAsASword.Presentation
         {
             var whiteMat = Lit(whiteMarble); var blackMat = Lit(blackMarble);
             var setup = new List<(string cell, string type)>
-            { ("a1","rook"),("c1","bishop"),("d1","queen"),("f1","bishop"),("h1","rook"),("a8","rook"),("c8","bishop"),("d8","queen"),("f8","bishop"),("h8","rook") };
+            {
+                // The full set, every piece on the king's strings, kings and knights too. g1 is the knight who will not be.
+                ("a1","rook"),("b1","knight"),("c1","bishop"),("d1","queen"),("e1","king"),("f1","bishop"),("h1","rook"),
+                ("a8","rook"),("b8","knight"),("c8","bishop"),("d8","queen"),("e8","king"),("f8","bishop"),("g8","knight"),("h8","rook"),
+            };
             foreach (char f in "abcdefgh") { setup.Add(($"{f}2", "pawn")); setup.Add(($"{f}7", "pawn")); }
             var parent = new GameObject("Pieces").transform; parent.SetParent(root, false);
             var strings = new GameObject("Piece Strings").transform; strings.SetParent(root, false);
@@ -303,10 +316,11 @@ namespace StringAsASword.Presentation
             {
                 bool white = cell[1] >= '7';
                 var home = Cell(cell);
+                var model = BossPieceModel(type, white, parent, out float height);
                 var piece = new Piece
                 {
-                    Root = MakePiece(type, white ? whiteMat : blackMat, parent), Home = home, To = home,
-                    Height = PieceScale * (type == "pawn" ? .73f : type == "bishop" ? 1.17f : type == "rook" ? .93f : 1.27f),
+                    Root = model != null ? model : MakePiece(type, white ? whiteMat : blackMat, parent), Home = home, To = home,
+                    Height = model != null ? height : PieceScale * SilhouetteHeight(type),
                     // The king lifts them away one after another, in no order a player could follow.
                     Delay = Mathf.Repeat(home.x * .37f + home.z * .61f + 10, 1) * 1.6f,
                     String = MakeLine(strings, "String " + cell, 2, .012f),
@@ -329,7 +343,7 @@ namespace StringAsASword.Presentation
                 if (piece.Ply >= 0)
                 {
                     // Its string draws taut half a beat before the clock; the piece is set down on the beat.
-                    float land = FirstPly + piece.Ply, u = Mathf.Clamp01((s - (land - .3f)) / .3f);
+                    float land = PlyLand(piece.Ply), u = Mathf.Clamp01((s - (land - .3f)) / .3f);
                     p = Vector3.Lerp(piece.Home, piece.To, Smooth01(u)); p.y = Mathf.Sin(Mathf.PI * u) * .16f;
                     tug = Smooth(s, land - .5f, land - .3f) * (1 - Smooth(s, land, land + .5f));
                 }
@@ -373,7 +387,7 @@ namespace StringAsASword.Presentation
             order.gameObject.SetActive(false);
         }
         /// <summary>
-        /// Every move the king orders is shown the same way: the square lights half a beat before the piece is set down on it.
+        /// Every move the king orders is shown the same way: the square lights on the beat before the piece is set down on it.
         /// The knight's is h3, to its right; it goes left instead.
         /// </summary>
         private void RenderOrder(float s)
@@ -381,7 +395,7 @@ namespace StringAsASword.Presentation
             float a = 0; Vector3 at = Vector3.zero;
             for (int k = 0; k < Plies; k++)
             {
-                float land = FirstPly + k, w = Smooth(s, land - .5f, land - .4f) * (1 - Smooth(s, land + .05f, land + .3f));
+                float land = PlyLand(k), w = Smooth(s, land - 1, land - .9f) * (1 - Smooth(s, land + .05f, land + .3f));
                 if (w > a) { a = w; at = Cell(PlyMoves[k].to); }
             }
             foreach (var (from, to) in KnightOrders)
@@ -862,7 +876,7 @@ namespace StringAsASword.Presentation
         private static float OrderPulse(float s)
         {
             float v = 0;
-            for (int k = 0; k < Plies; k++) { float t = FirstPly + k - .5f; if (s >= t) v = Mathf.Max(v, Mathf.Exp(-(s - t) * 4)); }
+            for (int k = 0; k < Plies; k++) { float t = PlyLand(k) - 1; if (s >= t) v = Mathf.Max(v, Mathf.Exp(-(s - t) * 4)); }
             foreach (var (from, _) in KnightOrders) if (s >= from) v = Mathf.Max(v, Mathf.Exp(-(s - from) * 4));
             foreach (float t in OrderEchoes) if (s >= t) v = Mathf.Max(v, Mathf.Exp(-(s - t) * 4));
             return v;
@@ -870,12 +884,18 @@ namespace StringAsASword.Presentation
 
         // ---------------------------------------------------------------- noise (R4-A)
         private Transform spark;
-        private readonly Transform[] fragments = new Transform[5];
+        private readonly Transform[] fragments = new Transform[DistortionFalloff.Length];
         // Where the discarded noise settles in the face shot: between the knight and the king, the first (g3) where the
         // tutorial's noise lesson puts its own.
         private static readonly string[] FragmentCells = { "g3", "d4", "f5", "b6", "e7" };
         // Up and away over the board into the dark, out of the top of the bind shot.
         private static readonly Vector3 Discarded = new Vector3(-1.5f, 3.5f, 3.0f);
+        /// <summary>
+        /// When a discarded piece of noise appears in the face shot, with its crackle: every half beat from the off beat after
+        /// the cut (48.5-50.5). Before, the noise lived only between the beats; on the board the king has left, two of them
+        /// come down on his beat.
+        /// </summary>
+        private static float FragmentStart(int i) => Face + .5f + .5f * i;
         private void BuildNoise()
         {
             var parent = new GameObject("Noise").transform; parent.SetParent(root, false);
@@ -912,7 +932,7 @@ namespace StringAsASword.Presentation
             float sink = Smooth(s, Handover, Handover + 1.4f);
             for (int i = 0; i < fragments.Length; i++)
             {
-                float start = Face + .4f + .5f * i, u = Mathf.Clamp01((s - start) / 2.4f);
+                float start = FragmentStart(i), u = Mathf.Clamp01((s - start) / 2.4f);
                 if (s < start) { Billboard(fragments[i], Vector3.zero, 1, 0); continue; }
                 var cell = Cell(FragmentCells[i]);
                 var from = cell + new Vector3(1.2f - .5f * i, 4.2f, .6f);
@@ -1022,6 +1042,9 @@ namespace StringAsASword.Presentation
         }
         /// <summary>The noise's crackle at its level: about as loud as a piece set down.</summary>
         public const float NoiseVolume = .3f;
+        /// <summary>The discarded noise's distorted crackle as each piece of it comes back (face shot), loudest first.</summary>
+        public const float DistortionVolume = .3f;
+        private static readonly float[] DistortionFalloff = { 1, .85f, .7f, .6f, .5f };
         /// <summary>A piece set down hard: the knight pinned to its square.</summary>
         public const float HeavyPlace = 1.8f;
         /// <summary>Section A's sounds, on story beats 0-32 (the guide tracks render these too).</summary>
@@ -1030,10 +1053,10 @@ namespace StringAsASword.Presentation
             var cues = new List<Cue>();
             // The king's beat is a chess clock (S2) on every beat: the knight's off-beat tries are only heard against it.
             for (int b = 0; b < IntroTimeline.LoopStart; b++) cues.Add(new Cue(b, PrologueDefinition.ClockName, b % 4 == 0 ? .45f : .3f));
-            // A piece set down on each beat 4-9; the knight's first try (11) and the king putting it back (12, 14) on the beat too.
-            for (int k = 0; k < Plies; k++) cues.Add(new Cue(FirstPly + k + .02f, PrologueDefinition.PlaceName));
+            // A piece set down every two beats 4-14; the knight's first try (16) and the king putting it back (17, 19) on the beat too.
+            for (int k = 0; k < Plies; k++) cues.Add(new Cue(PlyLand(k) + .02f, PrologueDefinition.PlaceName));
             foreach (float t in new[] { Try1, Back1, Back2 }) cues.Add(new Cue(t + .02f, PrologueDefinition.PlaceName));
-            // The second try lands between the beats, and the noise is born of it; nothing is set down on 13 or 15.
+            // The second try lands between the beats, and the noise is born of it; nothing is set down on 18 or 20.
             cues.Add(new Cue(Try2, PrologueDefinition.NoiseName, NoiseVolume));
             cues.Add(new Cue(Try2 + .02f, PrologueDefinition.PlaceName));
             cues.Add(new Cue(Try3, PrologueDefinition.NoiseName, NoiseVolume * 1.4f));
@@ -1075,6 +1098,9 @@ namespace StringAsASword.Presentation
                 cues.Add(new Cue(LaneStart(j) - TearStory, PrologueDefinition.LaneNoteName(LaneZ.Length - j), 1f / 6));
             for (int b = (int)(Lanes - TearStory); b < IntroTimeline.AfterTear; b++)
                 cues.Add(new Cue(b, PrologueDefinition.ClockName, (TearStory + b) % 4 == 0 ? .45f : .3f));
+            // The discarded noise comes back: a distorted crackle with each piece of it, quieter as they spread.
+            for (int i = 0; i < DistortionFalloff.Length; i++)
+                cues.Add(new Cue(FragmentStart(i) - TearStory, PrologueDefinition.DistortionName, DistortionVolume * DistortionFalloff[i]));
             cues.Sort((a, b) => a.Beat.CompareTo(b.Beat));
             return cues;
         }
@@ -1298,7 +1324,75 @@ namespace StringAsASword.Presentation
             }
         }
 
-        // Chess pieces: the previz silhouettes, turned on a lathe, in marble (A3-A), three quarters the size (A2-C).
+        // Chess pieces: the boss's own pieces (the ones he throws at the knight in battle), so the puppets of the prologue
+        // are the pieces of the fight. Both sides keep their tone: the model's stone texture and normals, opaque, tinted pale
+        // or dark. Smaller than in battle: the whole set stands on the board. Each side faces the other.
+        private const float BossModelScale = .65f;
+        private static readonly Color WhiteSide = new Color(1, .98f, .95f), BlackSide = new Color(.13f, .13f, .15f);
+        private readonly Dictionary<(Material, bool), Material> sideMaterials = new Dictionary<(Material, bool), Material>();
+        private GameObject BossPrefab(string type)
+        {
+            var art = view.Art;
+            switch (type)
+            {
+                case "pawn": return art.bossPawn;
+                case "rook": return art.bossRook;
+                case "bishop": return art.bossBishop;
+                case "knight": return art.bossKnight;
+                case "king": return art.bossKing;
+                default: return art.bossQueen;
+            }
+        }
+        /// <summary>
+        /// The boss's piece model for a prologue piece, in its side's tone, with its height (where its string meets it) in
+        /// board units; null when the model is not in the art set (the previz silhouette stands in).
+        /// </summary>
+        private Transform BossPieceModel(string type, bool white, Transform parent, out float height)
+        {
+            height = 0;
+            var prefab = BossPrefab(type);
+            if (prefab == null) return null;
+            var item = new GameObject(type).transform; item.SetParent(parent, false);
+            var model = Instantiate(prefab);
+            float top = 0;
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>())
+            {
+                top = Mathf.Max(top, renderer.bounds.max.y - model.transform.position.y);
+                var shared = renderer.sharedMaterials;
+                for (int i = 0; i < shared.Length; i++) shared[i] = SideMaterial(shared[i], white);
+                renderer.sharedMaterials = shared;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            }
+            model.transform.SetParent(item, false);
+            // Each side faces the other across the board (it shows on the knights).
+            model.transform.localRotation = Quaternion.Euler(0, white ? WhiteYaw : WhiteYaw + 180, 0) * model.transform.localRotation;
+            item.localScale = Vector3.one * BossModelScale;
+            height = top * BossModelScale;
+            return item;
+        }
+        // Yaw that turns a model to face the dark side (down the board, toward the camera end): the models face -z already
+        // (the knight's muzzle), so the pale side needs none and the dark side is turned round.
+        private const float WhiteYaw = 0;
+        // The battle's pieces are see-through; here they are opaque stone, pale or dark.
+        private Material SideMaterial(Material source, bool white)
+        {
+            if (source == null) return null;
+            if (sideMaterials.TryGetValue((source, white), out var material)) return material;
+            material = new Material(source) { name = source.name + (white ? " (white)" : " (black)") };
+            material.SetFloat("_Surface", 0); material.SetFloat("_Blend", 0);
+            material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One); material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero);
+            material.SetFloat("_ZWrite", 1);
+            material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT"); material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            material.SetOverrideTag("RenderType", "Opaque");
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Geometry;
+            material.SetColor("_BaseColor", white ? WhiteSide : BlackSide);
+            sideMaterials.Add((source, white), material); resources.Add(material);
+            return material;
+        }
+
+        // Without the boss's models: the previz silhouettes, turned on a lathe, in marble (A3-A), three quarters the size (A2-C).
+        private static float SilhouetteHeight(string type)
+            => type == "pawn" ? .73f : type == "bishop" ? 1.17f : type == "rook" ? .93f : type == "knight" ? .98f : type == "king" ? 1.36f : 1.27f;
         private Mesh pieceBall, pieceBox;
         private Transform MakePiece(string type, Material material, Transform parent)
         {
@@ -1318,6 +1412,12 @@ namespace StringAsASword.Presentation
                     Add(Lathe(new[] { V(0,0),V(.33f,0),V(.33f,.07f),V(.27f,.12f),V(.22f,.17f),V(.2f,.6f),V(.27f,.64f),V(.27f,.82f),V(0,.82f) }), Vector3.zero, Vector3.one);
                     for (int i = 0; i < 4; i++) { float a = (i * 90 + 45) * Mathf.Deg2Rad; Add(pieceBox, new Vector3(Mathf.Cos(a) * .2f, .87f, Mathf.Sin(a) * .2f), Vector3.one * .11f); }
                     break;
+                case "knight":
+                    Add(Lathe(new[] { V(0,0),V(.32f,0),V(.32f,.07f),V(.25f,.11f),V(.2f,.16f),V(.14f,.5f),V(.2f,.56f),V(0,.56f) }), Vector3.zero, Vector3.one);
+                    Add(pieceBox, new Vector3(0, .74f, .05f), new Vector3(.18f, .4f, .26f)); Add(pieceBox, new Vector3(0, .86f, .16f), new Vector3(.16f, .14f, .26f)); break;
+                case "king":
+                    Add(Lathe(new[] { V(0,0),V(.35f,0),V(.35f,.07f),V(.28f,.12f),V(.22f,.18f),V(.12f,.72f),V(.1f,.86f),V(.22f,.9f),V(.18f,.96f),V(.2f,1.08f),V(0,1.08f) }), Vector3.zero, Vector3.one);
+                    Add(pieceBox, new Vector3(0, 1.2f, 0), new Vector3(.05f, .24f, .05f)); Add(pieceBox, new Vector3(0, 1.24f, 0), new Vector3(.16f, .05f, .05f)); break;
                 default:
                     Add(Lathe(new[] { V(0,0),V(.35f,0),V(.35f,.07f),V(.28f,.12f),V(.22f,.18f),V(.12f,.72f),V(.1f,.86f),V(.22f,.9f),V(.18f,.96f),V(.2f,1.08f),V(0,1.08f) }), Vector3.zero, Vector3.one);
                     for (int i = 0; i < 8; i++) { float a = i * 45 * Mathf.Deg2Rad; Add(ball, new Vector3(Mathf.Cos(a) * .19f, 1.11f, Mathf.Sin(a) * .19f), Vector3.one * .045f); }

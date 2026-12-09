@@ -7,7 +7,7 @@ namespace StringAsASword.Presentation
     /// <see cref="IntroTimeline"/> and <see cref="IntroDirector"/>.
     ///
     /// Alongside the chain clack, tuning key impact and five electric guitar notes, the prologue plays the chess clock, a piece set down, the noise's crackle (the
-    /// ending's white noise), and two recordings, a string under strain and a string plucked hard (현을 뜯는다, the J). The
+    /// ending's white noise), that crackle distorted (the discarded noise coming back in the face shot), and two recordings, a string under strain and a string plucked hard (현을 뜯는다, the J). The
     /// last two are slots: until a file is delivered (String As a Sword > Audio > Set Up Prologue Audio) the strain is
     /// silent and the pluck is the crackle over a heavy piece. A composed cue (S1-B) plays on top of them when assigned; see Docs/IntroAssets.md.
     /// </summary>
@@ -20,7 +20,8 @@ namespace StringAsASword.Presentation
         /// <summary>How far a piece may fall short of its beats and still count as on length.</summary>
         public const double LengthTolerance = .01;
         /// <summary>The cue names the prologue plays (<see cref="IntroDirector.Cue"/>).</summary>
-        public const string ClockName = "clock", PlaceName = "place", NoiseName = "noise", StrainName = "strain", PluckName = "pluck";
+        public const string ClockName = "clock", PlaceName = "place", NoiseName = "noise", DistortionName = "distortion",
+            StrainName = "strain", PluckName = "pluck";
 
         public const string TunerSlamName = "tuner_slam";
         public const string ChainPullName = "chain_pull", ChainStopName = "chain_stop";
@@ -40,7 +41,7 @@ namespace StringAsASword.Presentation
             }
         }
 
-        [Tooltip("The clips found by name: clock, place, noise, tuner_slam, chain_pull, chain_stop.")]
+        [Tooltip("The clips found by name: clock, place, noise, distortion, tuner_slam, chain_pull, chain_stop.")]
         public AudioClip[] clips;
         [Tooltip("Level of the clips at full music volume. The song plays at 0.03; the clips are mastered louder than it.")]
         [Range(0, 1)] public float volume = .12f;

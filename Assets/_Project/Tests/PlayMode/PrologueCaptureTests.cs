@@ -17,17 +17,17 @@ namespace StringAsASword.Tests
     {
         private static readonly float[] Beats =
         {
-            1, 4.7f, 9.3f,                   // rule: strings, a ply on its lit square, up the strings to the king
-            10.4f, 10.8f, 11.3f, 11.8f,      // offbeat: h3 lit, the first try in the air, on e2, put back
-            12.6f, 13.3f, 13.6f, 13.8f,      // h3 again, the second try, on e2 off the beat, put back roughly
-            15.2f, 15.8f,                    // the third try, its string slipping free
-            16.25f, 16.8f, 17.6f, 18.4f, 22.4f, // bind: caught by the legs, dragged down, pinned low, the noise thrown away, a struggle
+            1, 4.7f, 6.7f, 13.3f, 14.7f,     // rule: strings, a ply on its lit square, a later ply, tilting up the strings to the king
+            15.4f, 15.8f, 16.3f, 16.8f,      // offbeat: h3 lit, the first try in the air, on e2, put back
+            17.6f, 18.4f, 18.7f, 19.3f,      // h3 again, the second try, on e2 off the beat, put back roughly
+            20.2f, 20.8f,                    // the third try, its string slipping free
+            21.25f, 21.8f, 22.6f, 23.4f, 24.4f, 27.4f, // bind: caught by the legs, dragged down, pinned low, the noise thrown away, struggles
             29, 30, 33,                      // the lit string taken into the hand, the waiting bar
             36.4f, 37.9f, 39.6f,             // the tear and the sword
             41, 43.5f, 46.5f,                // lanes, pieces lifted away
-            49.5f, 52.5f, 55.5f              // face, settle, the handover
+            49.2f, 49.5f, 52.5f, 55.5f       // face (the first noise arriving off the beat, then more), settle, the handover
         };
-        [UnityTest, Explicit("Writes about 25 PNGs of the prologue's shots.")]
+        [UnityTest, Explicit("Writes about 35 PNGs of the prologue's shots.")]
         public IEnumerator CapturePrologueShots()
         {
             string dir = Arg("-prologueCaptureDir", Path.Combine(Application.temporaryCachePath, "PrologueCapture"));
