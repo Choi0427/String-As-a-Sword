@@ -27,6 +27,11 @@ namespace StringAsASword.Editor
             texture.wrapMode = UnityEngine.TextureWrapMode.Clamp;
             // Full-screen art is delivered at 4K; the 2048 default would halve it on a 1080p screen.
             texture.maxTextureSize = 4096;
+            if (assetPath.EndsWith("MainMenu_Strings.png"))
+            {
+                // The menu strings' glow reads a blurred mip (MenuStrings.shader). Kept at full size whatever the quality's texture limit.
+                texture.mipmapEnabled = true; texture.ignoreMipmapLimit = true;
+            }
         }
         /// <summary>A baked lookup map (part ids and gradients), not a picture: exact values, no colour space, no blending between texels.</summary>
         public static void SetUpRegionMap(TextureImporter texture)

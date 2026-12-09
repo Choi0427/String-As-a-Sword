@@ -80,12 +80,46 @@ namespace StringAsASword.Tests
             var art = GameObject.Find("MainMenu_Logo_BG").GetComponent<UnityEngine.UI.Image>();
             Assert.That(art.sprite, Is.Not.Null, "The Figma background is assigned.");
             Assert.That(art.material.GetFloat("_Invert"), Is.Zero);
+            Assert.That(art.sprite.name, Is.EqualTo("MainMenu_BG"), "The art comes in layers: the background alone at the back.");
+            var strings = GameObject.Find("MainMenu_Strings").GetComponent<UnityEngine.UI.Image>();
+            var logo = GameObject.Find("MainMenu_Logo").GetComponent<UnityEngine.UI.Image>();
+            Assert.That(strings.enabled && logo.enabled, "Strings and logo are drawn over the background.");
+            Assert.That(strings.transform.parent, Is.EqualTo(art.transform), "The layers share the art's 16:9 crop.");
+            Assert.That(strings.transform.GetSiblingIndex(), Is.LessThan(logo.transform.GetSiblingIndex()), "Back to front: background, strings, logo.");
+            var shader = Shader.Find(MenuStrings.ShaderName);
+            if (shader != null && shader.isSupported) Assert.That(strings.material.shader, Is.EqualTo(shader), "The strings move on the beat.");
 
             GameFlow.MarkCleared(); menu.ApplyTheme();
             Assert.That(menu.White);
             Assert.That(art.sprite.name, Is.EqualTo("MainMenu_Logo_BG_White"), "Figma 'Main Menu_White' replaces the dark art.");
             Assert.That(art.material.GetFloat("_Invert"), Is.Zero, "The hand-made white art is not inverted again.");
+            Assert.That(strings.enabled || logo.enabled, Is.False, "The hand-made white art has its own logo and strings.");
             Assert.That(menu.LabelColorHex(1), Is.EqualTo("262626"));
+            LogAssert.NoUnexpectedReceived();
+        }
+        [UnityTest] public IEnumerator MenuStringsTrembleOnThe87BpmBeatAndRestBetween()
+        {
+            yield return LoadAndWait(GameFlow.MenuScene);
+            var menu = Object.FindAnyObjectByType<MainMenuView>();
+            var beat = menu.Beat;
+            Assert.That(beat, Is.Not.Null);
+            Assert.That(beat.SecondsPerBeat, Is.EqualTo(60.0 / 87).Within(1e-6));
+            // Three beats of the menu's own clock (or its music, once delivered): each one plucks, and they ring out between.
+            int first = -1, last = -1; float most = 0, least = 1;
+            float end = Time.realtimeSinceStartup + 3 * 60f / 87 + .4f;
+            while (Time.realtimeSinceStartup < end)
+            {
+                yield return null;
+                if (!beat.HasBeat) continue;
+                if (first < 0) first = beat.Index;
+                last = beat.Index;
+                float swing = MenuStrings.Swing(beat.Age, beat.Accent, .16f);
+                most = Mathf.Max(most, swing); least = Mathf.Min(least, swing);
+            }
+            Assert.That(first, Is.GreaterThanOrEqualTo(0), "The beat starts with the menu.");
+            Assert.That(last - first, Is.InRange(2, 4), "About three beats go by at 87 BPM.");
+            Assert.That(most, Is.GreaterThan(.3f), "Each beat plucks the strings.");
+            Assert.That(least, Is.LessThan(.05f), "Between beats the strings come to rest.");
             LogAssert.NoUnexpectedReceived();
         }
         [UnityTest] public IEnumerator SettingsFollowTheFigmaCardAndStepTheSavedValues()

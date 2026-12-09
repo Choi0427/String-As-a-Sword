@@ -29,7 +29,13 @@
 
 ## 메인화면
 
-- 배경: `Art/UI/Menu/MainMenu_Logo_BG.png`(피그마에서 받은 3840×2160) → `ArtSet.mainMenuDark`.
+- 배경: 레이어 세 장(3840×2160)을 뒤→앞 **배경 > 현 > 로고** 순서로 쌓는다. `Art/UI/Menu/MainMenu_BG.png` → `ArtSet.mainMenuBackground`, `MainMenu_Strings.png` → `mainMenuStrings`, `MainMenu_Logo.png` → `mainMenuLogo`. 셋 중 하나라도 비면 예전 한 장짜리 `MainMenu_Logo_BG.png`(`mainMenuDark`)를 그대로 보여 준다.
+- 현의 박자 효과(`MenuStrings` + `Resources/MenuStrings.shader`): 박마다 굵은 현부터 가는 현까지 0.045초에 걸쳐 다운 스트로크처럼 튕긴다. 현은 화면 가운데에서 가장 크게 옆으로 옅게 떨리고(기본 1.6px, 1920×1080 기준) 밝아지며 은은한 글로우가 번진 뒤, 떨림은 0.16초·글로우는 그 1.9배 만에 잦아든다. 마디 첫 박은 세게, 나머지 박은 `mainMenuOffbeat`(0.65)만큼. 박과 박 사이에는 그림 그대로다. ArtSet의 `mainMenuStringShake`(떨림 폭), `mainMenuStringGlow`(색 RGB, 세기 A), `mainMenuStringGlowSize`(글로우 번짐), `mainMenuStringDecay`(잦아드는 시간)는 매 프레임 읽으므로 Play 중에 맞춰 볼 수 있다. 선형 색 공간이라 반투명 현(흰색 25%)의 알파를 셰이더에서 감마 보정해 그림과 같은 밝기로 그린다.
+- 박자(`MenuBeat`): 전투의 곡 시계처럼 DSP 시계로 센다. `mainMenuMusic`이 비면 소리 없는 87 BPM 시계가 현을 움직이고, `mainMenuMetronome`을 켜면 그 박에 프롤로그 메트로놈(`uiMoveSound`, 첫 박은 더 크게)이 울린다(Play 중에도 켜고 끌 수 있다).
+- **임시 배경음악**: 진짜 곡이 오기 전까지 `Audio/MainMenu/MainMenu_TempMetronome.wav`가 `mainMenuMusic`에 들어 있다. 프롤로그 메트로놈(`Audio/Prologue/clock.wav`)을 87 BPM 4마디(16박, 11.03초)로 이어 붙인 반복 음원으로, 마디 첫 박은 크게·나머지는 0.3배(프롤로그와 같은 비율)이고 첫 박이 파일 맨 앞이다(`mainMenuFirstBeat` 0). 크기는 `mainMenuMusicVolume` 0.12(프롤로그 메트로놈의 첫 박과 같은 크기). 진짜 곡으로 바꿀 때 이 파일을 지우고 `mainMenuMusicVolume`을 곡에 맞게(전투 곡은 0.03) 되돌린다.
+- 배경음악을 넣을 때: 오디오 파일을 `Audio/` 아래에 넣고 `ArtSet.mainMenuMusic`에 연결한 뒤, `mainMenuBpm`(곡의 템포, 기본 87)과 `mainMenuFirstBeat`(파일 처음부터 첫 마디 1박까지의 초)를 곡에 맞춘다. 음악은 반복 재생되고, 현은 시계 대신 음악의 재생 위치를 따라가므로 몇 바퀴를 돌아도 어긋나지 않는다. 한 바퀴 끝의 남는 꼬리는 마지막 박의 여운으로 이어지고 다음 바퀴의 1박에서 다시 센다. 크기는 `mainMenuMusicVolume`(기본 0.03 = 전투 곡과 같은 크기) × 설정의 **음량**이고, 설정의 **음악 싱크 보정**만큼 음악을 늦추거나 당긴다(전투와 같다). 음원은 저작권이 있으면 전투 곡처럼 `.gitignore`에 넣는다.
+- 마우스로 현 튕기기(`MenuStringPlucker` + `MenuStrings`): 마우스가 현을 넘어가면 그 줄이 마우스에 걸려 **마우스 바로 아래가 당겨진 채로 따라온다**(위아래 화면 높이의 22%까지 당김이 줄어든다). `mainMenuPluckBend`(기본 8px, 최대 12px)만큼 당겨지면 미끄러져 놓이고, 놓인 자리에서 가장 세게 떨리며 그 떨림이 물결처럼 줄을 따라 위아래로 퍼지면서 `mainMenuPluckDecay`(0.5초) 만에 잦아든다. 빠르게 쓸면 마우스 진행 방향대로 울린다. 한 프레임에 여러 현을 지나가면 현 간격과 이동 속도에 따라 줄마다 4~14ms 차이를 둔다. 왔던 쪽으로 되돌아가면 당긴 만큼만 약하게 놓인다. 박자 효과와 함께 겹쳐 그려진다. 놓일 때 일렉기타 개방현 E A D G B E(굵은 줄부터)가 울린다. 현의 배음과 짧은 피킹 소리를 합성하고 저음을 줄인 뒤 강한 앰프 디스토션과 고역을 강조한 비대칭 퍼즈를 병렬로 섞어 캐비닛 필터에 통과시킨다. 그림을 아래부터 브리지·중앙·넥 세 구간으로 나눠 아래쪽에서 밝고 위쪽에서 둥글게 들린다. 현을 가로지르는 속도가 기준 해상도에서 초당 850px 이상이면 피킹 어택과 드라이브가 강해지고 퍼즈 비중이 52%에서 72%로 높아진다. 음정은 그대로다. 재생 크기는 `mainMenuPluckVolume`(0.01, 테스트해서 고른 값) × 당긴 정도 × 설정의 **음량**. 0이면 소리 없이 떨리기만 한다. 설정 창이 열려 있거나, 엔딩에서 넘어온 흰색이 덮여 있거나, 시작을 누른 뒤에는 마우스가 현을 건드리지 않는다. 현의 위치는 `MenuStringPlucker.Bottom`·`Lean`(현 그림 기준)이 정한다.
+- 클리어 뒤의 흰 메인화면은 손으로 만든 한 장짜리 그림(`mainMenuWhite`, 로고와 현이 그려져 있다)이라 레이어와 현 효과가 꺼진다. 음악과 박자는 계속된다. 흰 버전도 레이어로 나눠 오면 같은 효과를 붙일 수 있다.
 - 글자: 80px, `#D9D9D9`, 자간 -3.2px, 왼쪽 184.5px / 위 631·733·835px. 호버: `#929292` 상자 + `#0C0C0C` 글자. 하단 "Inspired by 이승윤 <검을 현>" 16px `#929292`.
 - 폰트: 학교안심 곧은제목 B(`Art/Fonts/HakgyoansimGodeunjemokB.ttf`)로 만든 동적 TMP 폰트 에셋 `HakgyoansimGodeunjemokB SDF`가 `ArtSet.menuFont`에 지정되어 있다. 메인화면, 스토리 카드, 컷신 건너뛰기 안내가 이 폰트를 쓴다. `String As a Sword > Art > Set Up Menu Font`를 실행하면 TTF에서 에셋을 다시 만들고 다시 지정한다. 슬롯이 비면 실행 중 OS 한글 폰트(맑은 고딕)를 동적으로 쓴다.
 - 흰 버전: `Art/Shaders/MenuInvertLeft.shader`가 이미지 왼쪽만 색을 반전한다. 경계는 아래 36% → 위 45%로 기울고 3.5% 번진다(머티리얼 `Art/Materials/MenuInvertLeft.mat`에서 조정). `ArtSet.mainMenuWhite`에 손으로 만든 흰 이미지를 넣으면 그것을 쓴다.
@@ -62,6 +68,7 @@
 
 - EditMode `FinaleTests`: 무력화·결정 노트·실패·이전 규칙.
 - PlayMode `PrototypeIntegrationTests.ReadyCardThenPauseAndGameOverScreens`: Esc 일시정지 → 설정 열고 Esc로 닫기 → S로 고르기 → 판으로 복귀(되감기) → 시간 초과 → FALLEN → 첫 수부터.
-- PlayMode `GameFlowTests`: 피그마 위치·호버·흰 버전 / 시작 → 프롤로그 → 튜토리얼(Esc로 각각 건너뜀) → 카운트인 없이 곡 / 자유 이동(대각선 정규화) → 잡음에 닿기 전에는 머무름 → 닿으면 흰 화면 → 엔딩 그림 등장 → Space로 건너뛰기 → 흰 메인화면 복귀.
+- EditMode `MenuBeatTests`: 87 BPM 시계, 음악의 첫 박 위치, 반복 재생 때의 박 번호와 꼬리, 현의 울림 곡선. `MenuStringPluckerTests`: 천천히 밀면 걸려 따라오다 놓임, 양방향 스트럼 순서와 시차, 튕긴 위치와 속도에 따른 음색 선택, 되돌아가면 약하게 놓이고 반대쪽에서 다시 걸림, 현 밖으로 나가거나 설정이 열리면 놓임.
+- PlayMode `GameFlowTests`: 피그마 위치·호버·흰 버전·레이어 순서(배경 > 현 > 로고) / 메인화면에서 87 BPM으로 현이 박마다 울리고 사이에 멈춤 / 시작 → 프롤로그 → 튜토리얼(Esc로 각각 건너뜀) → 카운트인 없이 곡 / 자유 이동(대각선 정규화) → 잡음에 닿기 전에는 머무름 → 닿으면 흰 화면 → 엔딩 그림 등장 → Space로 건너뛰기 → 흰 메인화면 복귀.
 - 프롤로그 스틸(필요할 때만): `-testFilter StringAsASword.Tests.PrologueCaptureTests -prologueCaptureDir <폴더>` → 샷마다 인트로 카메라 그림 PNG(레터박스·J 카드 제외).
 - 화면 캡처(필요할 때만): `-testFilter StringAsASword.Tests.MenuCaptureTests -menuCaptureDir <폴더>` → 메뉴(어두운/호버/흰/설정), 전투 화면(키 가이드, Pause, Game Over와 호버), 체스판 균열 1~3단계, 가운데가 갈라지는 과정과 터짐, 엔딩 단계별 PNG. 배치 모드에서는 `WaitForEndOfFrame`이 오지 않으므로 캔버스를 카메라로 직접 렌더한다.

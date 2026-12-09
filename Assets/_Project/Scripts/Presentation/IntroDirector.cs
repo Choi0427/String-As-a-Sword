@@ -10,11 +10,11 @@ namespace StringAsASword.Presentation
     /// the king lights h3 for the knight; three times it jumps an L the other way, to e2. The first time on the beat (the
     /// wrong square), and the king's string puts it back; the second half a beat off (the noise is born of it), put back
     /// again; the third, half a beat off again, its own string slipping free. bind: six strings from the king catch it by
-    /// the legs in the air, drag it down and pin it low to its square; the noise is torn off it and thrown away into the
-    /// dark; the lowest string lights up and the knight takes it in its hand. The player plucks that string with J (현을
-    /// 뜯는다). string: it becomes the sword. lanes: the five left stretch across the board and become the lanes;
-    /// the king takes his pieces away. face: the knight and the king alone, the discarded noise settling on the board. Its
-    /// last downbeat is the tutorial's (or the song's) start.
+    /// the legs in the air, drag it down and pin it low to its square, each held by a guitar's tuning key stuck into the
+    /// board; the noise is torn off it and thrown away into the dark; the lowest string lights up and the knight takes it
+    /// in its hand. The player plucks that string with J (현을 뜯는다). string: it becomes the sword. lanes: the five left
+    /// stretch across the board and become the lanes; the king takes his pieces away. face: the knight and the king alone,
+    /// the discarded noise settling on the board. Its last downbeat is the tutorial's (or the song's) start.
     ///
     /// The picture is a pure function of the story beat (<see cref="IntroTimeline"/>). An intro camera renders the board
     /// world full screen; on the handover its pose and projection equal the battle's (board camera through the board
@@ -31,6 +31,8 @@ namespace StringAsASword.Presentation
         private const float Try1 = 11, Back1 = 12, Try2 = 13.5f, Back2 = 14, Try3 = 15.5f;
         // When the king lights the square he wants for the knight (h3): from each order to just after the try against it.
         private static readonly (float from, float to)[] KnightOrders = { (10, 11.3f), (12.1f, 13.7f), (14.1f, 15.7f) };
+        // The chain catches just before the knight reaches the top of its struggle.
+        private const float StruggleCatch = .35f;
         private static readonly float[] Struggles = { 22, 26 };
         // Beat lists read every frame.
         private static readonly float[] Backs = { Back1, Back2 }, TryGathers = { Try1 - .5f, Try2 - .45f, Try3 },
@@ -229,8 +231,12 @@ namespace StringAsASword.Presentation
                 // top of the frame, from the king, onto the knight's legs.
                 k = Lerp(new Key(new Vector3(1.8f, 4.1f, -8.5f), new Vector3(2.0f, .8f, -2.4f), 38), new Key(new Vector3(1.9f, 3.9f, -8.0f), new Vector3(2.0f, 1.1f, -2.4f), 36), Smooth(s, 10, Pinned));
             else if (s < Glow)
+            {
                 // bind: cut on the slam, low and close on the pinned knight, the strings round its legs nailed into the board.
                 k = Lerp(new Key(new Vector3(4.8f, 1.6f, -6.8f), new Vector3(2.4f, .35f, -3.2f), 36), new Key(new Vector3(4.4f, 1.4f, -6.2f), new Vector3(2.4f, .3f, -3.3f), 31), Smooth(s, Pinned + .5f, 27));
+                // The keys strike the board: the picture jolts.
+                shake = .06f * SlamBlow(s);
+            }
             else if (s < Lanes)
             {
                 // The hand and the lit string, from the front right on a long lens so the strings run across the frame and
@@ -437,6 +443,8 @@ namespace StringAsASword.Presentation
             {
                 // Pinned low: pressed down to the board, crouched, until it takes the lit string in its hand.
                 squash = Mathf.Min(1 - .22f * Mathf.Sin(Mathf.PI * Mathf.Clamp01((s - Pinned) / .45f)), Mathf.Lerp(1, .86f, Smooth(s, Pinned + .2f, Pinned + .6f)));
+                // Yanked down once more as the keys strike the board and the strings go taut.
+                if (s >= KeySlam && s < KeySlam + .35f) squash -= .07f * Mathf.Sin(Mathf.PI * (s - KeySlam) / .35f);
                 foreach (float t in Struggles)
                 {
                     u = (s - t) / .8f;
@@ -456,13 +464,42 @@ namespace StringAsASword.Presentation
             knight.localRotation = Quaternion.Euler(0, yaw, tilt);
             knight.localScale = new Vector3(1, squash, 1);
         }
-        private float JerkAmount(float s) { float j = 0; foreach (float t in Struggles) { float u = (s - t) / .8f; if (u > 0 && u < 1) j = Mathf.Max(j, Mathf.Sin(Mathf.PI * u)); } return j; }
 
         // ---------------------------------------------------------------- the binding strings, the sword and the lanes
         private LineRenderer[] strings, stringUnders, lanes;
-        private Transform[] pins;
-        // Each pin's dark ring and white head, faded together (the ring at .6).
-        private Material[] pinUnders, pinHeads;
+        // The six as on a guitar, as thin as real strings beside the tuning keys: an acoustic set (.012-.053 in) at the
+        // keys' scale, index 5 (the low E by the knight's hand) the thickest; the four lowest wound (a wire wrapped round
+        // the core, as in the reference photo), the two highest plain. Never under MinPixels on screen, so the far ones
+        // stay a fine unbroken line instead of flickering.
+        private static readonly float[] Gauges = { .0048f, .0063f, .0095f, .0127f, .0166f, .021f };
+        private const float MinPixels = 1.5f;
+        private static bool Wound(int i) => i >= 2;
+        // Each string's nickel steel (Resources/PrologueString.shader); without the shader, a plain steel-grey line.
+        private Material[] stringSteel;
+        private static readonly Color Steel = new Color(.78f, .79f, .81f);
+        // Where each string is fixed to the board: a guitar's tuning key (the chrome wing on its shaft, Fender-style) stuck
+        // into it, its wing turned to the bind shot's camera, a soft shadow at its foot.
+        private Transform[] tuners, tunerKeys, tunerShadows;
+        private Transform leftCuff, rightCuff;
+        private const float CuffRadius = .034f, CuffDepth = 1.2f;
+        // Ankle centres measured on the fitted knight, in player space.
+        private static readonly Vector3 LeftAnkle = new Vector3(-.087f, .282f, -.046f);
+        private static readonly Vector3 RightAnkle = new Vector3(.020f, .282f, -.046f);
+        private Material[] tunerShadowMaterials;
+        private Vector3[] tunerRests;
+        // The key's size (1: a wing about a quarter of a square wide) and its shaft: the string ends on the shaft this high,
+        // on the side facing the knight.
+        private const float KeyScale = 1.2f, StemRadius = .022f, StringOnStem = .05f, ShadowAlpha = .55f;
+        // The keys are hammered in, all six at once, on the beat after the knight is slammed down: they come in from above
+        // the frame at KeyAppear, gathering speed, and strike the board on KeySlam.
+        private const float KeyAppear = Pinned + .72f, KeySlam = Pinned + 1, SlamHeight = 2.4f;
+        /// <summary>The blow of the keys striking the board: 1 on the strike, dying away over half a beat.</summary>
+        private static float SlamBlow(float s) => s >= KeySlam ? Mathf.Exp(-(s - KeySlam) * 7) : 0;
+        private static readonly Vector3 BindCamera = new Vector3(4.8f, 1.6f, -6.8f);
+        private const string StringShader = "Hidden/String As a Sword/Prologue String", ChromeShader = "Hidden/String As a Sword/Prologue Chrome";
+        private static readonly int WoundId = Shader.PropertyToID("_Wound"), LengthId = Shader.PropertyToID("_Length"),
+            WidthId = Shader.PropertyToID("_Width"), GlowId = Shader.PropertyToID("_Glow"), TintId = Shader.PropertyToID("_Tint"),
+            BlurId = Shader.PropertyToID("_Blur"), ReflectanceId = Shader.PropertyToID("_F0");
         // One string's points, shared by the string and its dark under-line.
         private readonly Vector3[] stringPoints = new Vector3[Segments + 1];
         private LineRenderer blade;
@@ -475,15 +512,20 @@ namespace StringAsASword.Presentation
         private void BuildStrings()
         {
             var parent = new GameObject("Strings").transform; parent.SetParent(root, false);
-            strings = new LineRenderer[6]; stringUnders = new LineRenderer[6]; pins = new Transform[6];
-            pinUnders = new Material[6]; pinHeads = new Material[6];
+            strings = new LineRenderer[6]; stringUnders = new LineRenderer[6]; stringSteel = new Material[6];
+            var nickel = Shader.Find(StringShader);
             for (int i = 0; i < 6; i++)
             {
-                // A dark line under each string, so it reads on the white squares as on the black.
+                // A faint dark line under each string, its shadow on the board, so it reads on the white squares too.
                 stringUnders[i] = MakeLine(parent, "String Under " + (i + 1), Segments + 1, .08f);
-                strings[i] = MakeLine(parent, "String " + (i + 1), Segments + 1, .045f);
+                strings[i] = MakeLine(parent, "String " + (i + 1), Segments + 1, Gauges[i]);
                 stringUnders[i].sortingOrder = 3; strings[i].sortingOrder = 4;
-                pins[i] = MakePin(parent, "Pin " + (i + 1), out pinUnders[i], out pinHeads[i]);
+                // Stretched along the string: the shader counts the windings from its length.
+                strings[i].textureMode = LineTextureMode.Stretch;
+                if (nickel == null) { strings[i].sharedMaterial.color = Steel; continue; }
+                var metal = new Material(nickel) { name = "Prologue String " + (i + 1) };
+                metal.SetFloat(WoundId, Wound(i) ? 1 : 0); resources.Add(metal);
+                strings[i].sharedMaterial = stringSteel[i] = metal;
             }
             // Where the six strings come from (under the king) and where they pin the knight to the board around g1. #6 (index
             // 5) is the lowest, by the knight's hand: the one it tears.
@@ -491,7 +533,7 @@ namespace StringAsASword.Presentation
             // Close round g1 and low, so the strings press the knight down by its legs.
             anchors = new[] { new Vector3(1.3f, .02f, -3.3f), new Vector3(1.6f, .02f, -2.4f), new Vector3(2.4f, .02f, -2.2f),
                 new Vector3(3.3f, .02f, -2.5f), new Vector3(1.9f, .02f, -3.95f), new Vector3(3.6f, .02f, -3.4f) };
-            for (int i = 0; i < 6; i++) pins[i].localPosition = anchors[i];
+            BuildTuners(parent);
             lanes = new LineRenderer[10];
             for (int i = 0; i < 10; i++) lanes[i] = MakeLine(parent, "Lane " + i, 2, i % 5 == 2 ? .05f : .035f);
             blade = MakeLine(parent, "String Blade", 2, .035f);
@@ -501,64 +543,137 @@ namespace StringAsASword.Presentation
                 sword.gameObject.SetActive(false);
             }
         }
+        // A taut string rings at about 16 Hz (11 swings a beat at 87 BPM) and dies away over a beat and a half: a guitar's
+        // "ding", not a rubber band's wobble. Its swing is at most about its own width or two, as on a real string.
+        private const float RingSwings = 11, RingDecay = 2.1f;
+        /// <summary>
+        /// How far string <paramref name="i"/> swings at story beat <paramref name="s"/>, in its first two partials (the
+        /// whole string, and each half against the other; StringCurve lays them along it). Each pluck sets it ringing from
+        /// rest and it dies away; between plucks it is still. Plucks: shot at the knight, drawn taut on its key, the two
+        /// struggles, and for the lowest, taken taut into the knight's hand, the strain at each waiting bar (32, so the
+        /// bar repeats without a jump: what rang before has died away by then) and the tear, which the others answer faintly.
+        /// </summary>
+        private static (float first, float second) Ring(int i, float s)
+        {
+            float first = 0, second = 0, phase = i * 1.7f;
+            void Pluck(float at, float strength)
+            {
+                if (s < at) return;
+                float d = s - at, fade = strength * Mathf.Exp(-RingDecay * d), swing = Mathf.PI * 2 * RingSwings * d;
+                first += fade * Mathf.Sin(swing + phase * .3f);
+                second += .3f * fade * Mathf.Sin(2 * swing + phase);
+            }
+            Pluck(Caught, .018f);
+            Pluck(KeySlam, .025f);
+            foreach (float t in Struggles) Pluck(t + StruggleCatch, .02f);
+            if (i == 5)
+            {
+                Pluck(Glow + 1.5f, .01f);
+                Pluck((float)IntroTimeline.LoopStart, .012f);
+                Pluck(TearStory, .03f);
+            }
+            else Pluck(TearStory, .007f);
+            return (first, second);
+        }
+        private void BuildCuffs(Transform parent, Material chrome)
+        {
+            // A hollow steel band with a small bevel on each rim.
+            var band = Turned(new[] {
+                V(.0275f, -.021f), V(.032f, -.021f), V(CuffRadius, -.019f),
+                V(CuffRadius, .019f), V(.032f, .021f), V(.0275f, .021f), V(.0275f, -.021f)
+            }, 48);
+            resources.Add(band);
+            leftCuff = MakeMesh(parent, "Left Ankle Cuff", band, chrome).transform;
+            rightCuff = MakeMesh(parent, "Right Ankle Cuff", band, chrome).transform;
+            leftCuff.gameObject.SetActive(false);
+            rightCuff.gameObject.SetActive(false);
+        }
+
         private void RenderStrings(float s)
         {
-            var knight = board.PlayerTransform.localPosition;
-            // Tied at the legs; the hand stays free for the lit string.
-            Vector3 attach = knight + Vector3.up * .15f, hand = knight + new Vector3(.18f, .62f, -.05f);
-            float jerk = JerkAmount(s), glow = Smooth(s, Glow, Glow + 1.5f);
+            var player = board.PlayerTransform;
+            var knight = player.localPosition;
+            var hand = knight + new Vector3(.18f, .62f, -.05f);
+            void PlaceCuff(Transform cuff, Vector3 ankle, int lastString)
+            {
+                cuff.localPosition = knight + player.localRotation * Vector3.Scale(ankle, player.localScale);
+                cuff.localRotation = player.localRotation;
+                cuff.localScale = new Vector3(1, player.localScale.y, CuffDepth);
+                cuff.gameObject.SetActive(s >= Caught + .4f && s < LaneStart(lastString) - .5f);
+            }
+            PlaceCuff(leftCuff, LeftAnkle, 0);
+            PlaceCuff(rightCuff, RightAnkle, 2);
+            float glow = Smooth(s, Glow, Glow + 1.5f);
+            // The board length one pixel covers per unit of distance from the camera, now.
+            float pixel = 2f / (cam.projectionMatrix.m11 * target.height);
             for (int i = 0; i < 6; i++)
             {
                 var line = strings[i];
                 bool torn = i == 5, hidden = s < Caught || (torn && s >= TearStory + 1.5f) || (!torn && s >= LaneStart(i) + .6f);
                 line.gameObject.SetActive(!hidden); stringUnders[i].gameObject.SetActive(!hidden);
-                if (hidden) { pins[i].gameObject.SetActive(false); continue; }
-                Vector3 a, b; float amp;
+                if (hidden) { tuners[i].gameObject.SetActive(false); tunerShadows[i].gameObject.SetActive(false); continue; }
+                // The key first, since the string ends on it: hammered in with the string's end, gone when the string
+                // tears (the lowest) or lets go to become its lane (the others).
+                float held = torn ? 1 - Smooth(s, TearStory, TearStory + .3f) : 1 - Smooth(s, LaneStart(i) - .5f, LaneStart(i) - .3f), lane = 0;
+                PlaceTuner(i, held, s);
+                // Taut, it rings when plucked and is otherwise still (Ring).
+                var (first, second) = Ring(i, s);
+                var end = s < Pinned + 2 ? TunerExit(i) : tunerRests[i];
+                var b = Vector3.Lerp(kingBase[i], end, Smooth(s, Pinned + .1f, KeyAppear));
+                // Three keys per ankle. Intersect the string with the oval band in its own space.
+                var cuff = i == 0 || i == 1 || i == 4 ? leftCuff : rightCuff;
+                var radial = Quaternion.Inverse(cuff.localRotation) * (b - cuff.localPosition);
+                radial.y = 0;
+                radial.z /= CuffDepth;
+                var a = cuff.localPosition + cuff.localRotation * Vector3.Scale(radial.normalized * CuffRadius, cuff.localScale);
                 if (s < Caught + .4f)
                 {
-                    // Shot from the king at the knight in the air.
                     float u = 1 - Mathf.Pow(1 - Mathf.Clamp01((s - Caught) / .4f), 3);
-                    b = kingBase[i]; a = Vector3.Lerp(kingBase[i], attach, u); amp = .06f * (1 - u) + .02f;
+                    a = Vector3.Lerp(kingBase[i], a, u);
                 }
-                else { a = attach; b = Vector3.Lerp(kingBase[i], anchors[i], Smooth(s, Pinned + .1f, Pinned + 1.1f)); amp = .015f; }
-                amp += .06f * jerk;
-                float alpha = .95f, width, pin = Smooth(s, Pinned + .9f, Pinned + 1.1f);
+                float alpha = .95f, width;
                 if (torn)
                 {
-                    width = Mathf.Lerp(.045f, .075f, glow);
+                    // Lit, it stays the steel string it is, held up in the knight's hand until it becomes the sword.
+                    width = Gauges[i];
                     // Lit, the knight takes it up from its legs into its hand and holds it taut.
                     a = Vector3.Lerp(a, hand, glow);
-                    if (s >= Glow && s < TearStory) amp = .05f + .03f * Mathf.Sin(s * Mathf.PI * 10);
-                    else if (s >= TearStory)
+                    if (s >= TearStory)
                     {
-                        // Torn: it whips up into the knight's hand and straightens into the blade.
+                        // Torn: it comes off its key, whips up into the knight's hand and straightens into the blade.
                         float u = Mathf.Clamp01((s - TearStory) / 1.5f);
-                        b = Vector3.Lerp(anchors[5], hand + Vector3.up * .9f, 1 - Mathf.Pow(1 - u, 3)); amp = .08f * (1 - u);
-                        width = Mathf.Lerp(.075f, .035f, u);
-                        pin *= 1 - Smooth(s, TearStory, TearStory + .2f);
+                        b = Vector3.Lerp(tunerRests[i], hand + Vector3.up * .9f, 1 - Mathf.Pow(1 - u, 3));
+                        first *= 1 - u; second *= 1 - u;
                     }
                 }
                 else
                 {
                     // The lit string is the brightest thing on screen; the others step back until the tear.
                     float back = glow * (1 - .5f * Smooth(s, TearStory, TearStory + 1));
-                    alpha = Mathf.Lerp(.95f, .3f, back); width = Mathf.Lerp(.045f, .032f, glow);
-                    // Then each lets go of the knight and the board and lies straight across the board as its lane.
+                    alpha = Mathf.Lerp(.95f, .3f, back); width = Gauges[i] * Mathf.Lerp(1, .72f, glow);
+                    // Then each lets go of the knight and the board and lies straight across the board as its lane,
+                    // whitening into it.
                     float start = LaneStart(i), slide = Smooth(s, start - .5f, start);
                     a = Vector3.Lerp(a, new Vector3(4.45f, .03f, LaneZ[i]), slide);
                     b = Vector3.Lerp(b, new Vector3(-4.45f, .03f, LaneZ[i]), slide);
-                    amp *= 1 - slide;
+                    first *= 1 - slide; second *= 1 - slide;
                     alpha *= 1 - Smooth(s, start, start + .6f);
-                    pin *= 1 - Smooth(s, start - .5f, start - .3f);
+                    lane = slide;
                 }
-                // Four shivers a beat, so the waiting bar repeats without a jump.
-                float time = s * Mathf.PI * 8;
-                StringCurve(stringPoints, a, b, amp, i * 1.7f, time);
+                StringCurve(stringPoints, a, b, first, second);
+                width = Mathf.Max(width, MinPixels * pixel * Vector3.Distance(cam.transform.localPosition, (a + b) * .5f));
                 line.SetPositions(stringPoints); SetLineColor(line, new Color(1, 1, 1, alpha));
                 line.widthMultiplier = width;
-                stringUnders[i].SetPositions(stringPoints); SetLineColor(stringUnders[i], new Color(0, 0, 0, alpha * .55f));
-                stringUnders[i].widthMultiplier = width + .035f;
-                SetPin(i, pin);
+                var metal = stringSteel[i];
+                if (metal != null)
+                {
+                    metal.SetFloat(LengthId, Vector3.Distance(a, b)); metal.SetFloat(WidthId, width);
+                    // Only the strings becoming lanes whiten into them; the lit one keeps its steel.
+                    metal.SetFloat(GlowId, torn ? 0 : lane);
+                }
+                else line.sharedMaterial.color = Color.Lerp(Steel, Color.white, torn ? 0 : lane);
+                stringUnders[i].SetPositions(stringPoints); SetLineColor(stringUnders[i], new Color(0, 0, 0, alpha * .3f));
+                stringUnders[i].widthMultiplier = width * 1.8f;
             }
             // The lanes start out from the board's edges, lowest first; they fade into the lane art at the handover.
             float fadeOut = 1 - Smooth(s, Handover + .6f, End - .2f);
@@ -589,6 +704,90 @@ namespace StringAsASword.Presentation
                 : Smooth(s, TearStory + 1.3f, TearStory + 1.5f) * (1 - Smooth(s, TearStory + 1.6f, TearStory + 2.4f));
             blade.gameObject.SetActive(glint > .001f);
             if (glint > .001f) { blade.SetPosition(0, hand); blade.SetPosition(1, hand + up * .95f); SetLineColor(blade, new Color(1, 1, 1, glint)); }
+        }
+
+        // ---------------------------------------------------------------- the tuning keys stuck in the board
+        // The wing of a Fender-style key, seen face on (x across, y up, from the top of the shaft): a narrow neck flaring to
+        // a wide, slightly domed top with rounded corners. The right half, bottom to top; the left mirrors it.
+        private static readonly Vector2[] WingHalf =
+        {
+            new Vector2(.028f, .100f), new Vector2(.036f, .112f), new Vector2(.060f, .124f), new Vector2(.092f, .140f),
+            new Vector2(.112f, .158f), new Vector2(.121f, .178f), new Vector2(.123f, .198f), new Vector2(.119f, .214f),
+            new Vector2(.106f, .225f), new Vector2(.080f, .231f), new Vector2(.040f, .234f),
+        };
+        /// <summary>
+        /// One tuning key per string, at its anchor round g1: the chrome wing of a guitar's tuning key on its short shaft,
+        /// stuck into the board, the wing turned to the bind shot's camera. The wing is a flat piece with a rounded rim and
+        /// faces domed a little, as on a Fender key; the shaft has a collar under it. A soft shadow lies at its foot.
+        /// </summary>
+        private void BuildTuners(Transform parent)
+        {
+            var chromeShader = Shader.Find(ChromeShader);
+            Material chrome;
+            if (chromeShader != null)
+            {
+                chrome = new Material(chromeShader);
+                chrome.SetColor(TintId, new Color(.95f, .96f, .98f)); chrome.SetFloat(BlurId, .05f); chrome.SetFloat(ReflectanceId, .74f);
+            }
+            else
+            {
+                // Without the shader: URP's Lit as a dull metal (with reflections off, a polished one reads black).
+                chrome = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                chrome.SetColor("_BaseColor", new Color(.7f, .72f, .76f)); chrome.SetFloat("_Metallic", 0); chrome.SetFloat("_Smoothness", .6f);
+            }
+            chrome.name = "Prologue Tuning Key"; resources.Add(chrome);
+            // The shaft, sunk a little into the board, with its collar; the wing on top of it.
+            var stem = Turned(new[] { V(0, -.03f), V(StemRadius, -.03f), V(StemRadius, .084f), V(.036f, .088f), V(.038f, .096f), V(.034f, .104f), V(0, .104f) }, 24);
+            var outline = new List<Vector2>(WingHalf) { new Vector2(0, .235f) };
+            for (int k = WingHalf.Length - 1; k >= 0; k--) outline.Add(new Vector2(-WingHalf[k].x, WingHalf[k].y));
+            var wing = Slab(outline.ToArray(), .07f, .024f, .008f);
+            var shadow = ShadowQuad(.16f);
+            var shadowTexture = SoftSpot();
+            resources.Add(stem); resources.Add(wing); resources.Add(shadow);
+            tuners = new Transform[6]; tunerKeys = new Transform[6]; tunerShadows = new Transform[6];
+            tunerShadowMaterials = new Material[6]; tunerRests = new Vector3[6];
+            for (int i = 0; i < 6; i++)
+            {
+                var tuner = tuners[i] = new GameObject("Tuning Key " + (i + 1)).transform; tuner.SetParent(parent, false);
+                // The key turns about its shaft (the tuner's y); at rest its wing faces the bind shot's camera.
+                var key = tunerKeys[i] = new GameObject("Key").transform; key.SetParent(tuner, false);
+                MakeMesh(key, "Shaft", stem, chrome);
+                MakeMesh(key, "Wing", wing, chrome);
+                var spot = tunerShadows[i] = MakeMesh(parent, "Tuning Key Shadow " + (i + 1), shadow, tunerShadowMaterials[i] = Flat(Color.black, shadowTexture)).transform;
+                spot.GetComponent<MeshRenderer>().sortingOrder = 2;
+                spot.localPosition = new Vector3(anchors[i].x, .012f, anchors[i].z); spot.localScale = Vector3.one * KeyScale;
+                tuner.localPosition = TunerBase(i); tuner.localScale = Vector3.one * KeyScale;
+                tuner.gameObject.SetActive(false); spot.gameObject.SetActive(false);
+                tunerRests[i] = TunerExit(i);
+            }
+            BuildCuffs(parent, chrome);
+        }
+        private Vector3 TunerBase(int i) => new Vector3(anchors[i].x, -.01f, anchors[i].z);
+        /// <summary>Where string <paramref name="i"/> ends on its key's shaft now, in the strings' space.</summary>
+        private Vector3 TunerExit(int i)
+        {
+            var tuner = tuners[i];
+            var toKnight = Cell("g1") - anchors[i]; toKnight.y = 0;
+            return tuner.localPosition + Vector3.up * (StringOnStem * tuner.localScale.y) + toKnight.normalized * (StemRadius * tuner.localScale.x);
+        }
+        /// <summary>
+        /// Key <paramref name="i"/> at story beat <paramref name="s"/>, <paramref name="held"/> 1 while its string holds and
+        /// 0 once it has let go. No turning: it comes down from above the frame on the string's end, faster and faster,
+        /// and is hammered into the board on KeySlam, driven a little past its seat by the blow; its shadow gathers under
+        /// it as it falls. When its string lets go it sinks back into the board.
+        /// </summary>
+        private void PlaceTuner(int i, float held, float s)
+        {
+            var tuner = tuners[i];
+            bool shown = s >= KeyAppear && held > .01f;
+            tuner.gameObject.SetActive(shown); tunerShadows[i].gameObject.SetActive(shown);
+            float fall = Mathf.Clamp01((s - KeyAppear) / (KeySlam - KeyAppear));
+            float height = SlamHeight * (1 - fall * fall) - .045f * SlamBlow(s) - .3f * KeyScale * (1 - held);
+            tuner.localPosition = TunerBase(i) + Vector3.up * height;
+            var facing = BindCamera - anchors[i]; facing.y = 0;
+            tunerKeys[i].localRotation = Quaternion.LookRotation(facing);
+            tunerShadows[i].localScale = Vector3.one * (KeyScale * Mathf.Lerp(1.8f, 1, fall));
+            SetAlpha(tunerShadowMaterials[i], ShadowAlpha * fall * fall * held);
         }
 
         // ---------------------------------------------------------------- the boss and the crown
@@ -811,7 +1010,7 @@ namespace StringAsASword.Presentation
             if (bossGroup != null) bossGroup.alpha = alpha;
         }
 
-        // ---------------------------------------------------------------- sound (R6-A: five sounds and silence, on the beat)
+        // ---------------------------------------------------------------- sound (scheduled on the story timeline)
         /// <summary>
         /// A sound on a beat: a clip of <see cref="PrologueDefinition"/> by name, at a level. A cue with <see cref="Unless"/>
         /// stands in for that clip: it plays only while that clip is not delivered.
@@ -840,7 +1039,16 @@ namespace StringAsASword.Presentation
             cues.Add(new Cue(Try3, PrologueDefinition.NoiseName, NoiseVolume * 1.4f));
             cues.Add(new Cue(Caught + .2f, PrologueDefinition.StrainName));
             cues.Add(new Cue(Pinned + .02f, PrologueDefinition.PlaceName, HeavyPlace));
-            foreach (float t in Struggles) cues.Add(new Cue(t, PrologueDefinition.StrainName));
+            cues.Add(new Cue(KeySlam, PrologueDefinition.TunerSlamName, .48f));
+            for (int i = 0; i < Struggles.Length; i++)
+            {
+                float t = Struggles[i], force = i == 0 ? 1f : 1.15f;
+                cues.Add(new Cue(t, PrologueDefinition.StrainName));
+                // A short double contact ending exactly when the strings pull taut.
+                float stop = t + StruggleCatch;
+                cues.Add(new Cue(stop - .115f, PrologueDefinition.ChainPullName, .32f * force));
+                cues.Add(new Cue(stop, PrologueDefinition.ChainStopName, .58f * force));
+            }
             cues.Sort((a, b) => a.Beat.CompareTo(b.Beat));
             return cues;
         }
@@ -862,6 +1070,9 @@ namespace StringAsASword.Presentation
                 new Cue(0, PrologueDefinition.NoiseName, NoiseVolume, PrologueDefinition.PluckName),
                 new Cue(.02f, PrologueDefinition.PlaceName, HeavyPlace, PrologueDefinition.PluckName),
             };
+            // Both halves of each staff line launch together. Play its remaining guitar string once.
+            for (int j = LaneZ.Length - 1; j >= 0; j--)
+                cues.Add(new Cue(LaneStart(j) - TearStory, PrologueDefinition.LaneNoteName(LaneZ.Length - j), 1f / 6));
             for (int b = (int)(Lanes - TearStory); b < IntroTimeline.AfterTear; b++)
                 cues.Add(new Cue(b, PrologueDefinition.ClockName, (TearStory + b) % 4 == 0 ? .45f : .3f));
             cues.Sort((a, b) => a.Beat.CompareTo(b.Beat));
@@ -886,6 +1097,8 @@ namespace StringAsASword.Presentation
             foreach (var clip in new[] { data.Tick(false), data.Tick(true) }) if (clip != null) clip.LoadAudioData();
             before.AddRange(SectionACues());
             after.AddRange(SectionBCues());
+            // Render the five notes before playback, away from the DSP scheduling deadline.
+            for (int i = 1; i <= LaneZ.Length; i++) data.Clip(PrologueDefinition.LaneNoteName(i));
             waitBar.AddRange(WaitBarCues());
         }
         private AudioSource stemA, stemB;
@@ -1035,11 +1248,6 @@ namespace StringAsASword.Presentation
             var material = quad.GetComponent<MeshRenderer>().sharedMaterial;
             var c = material.color; c.a = alpha; material.color = c;
         }
-        private void SetPin(int i, float alpha)
-        {
-            pins[i].gameObject.SetActive(alpha > .01f); if (alpha <= .01f) return;
-            SetAlpha(pinUnders[i], alpha * .6f); SetAlpha(pinHeads[i], alpha);
-        }
         private static void SetAlpha(Material material, float alpha) { var c = material.color; c.a = alpha; material.color = c; }
         // Flat shapes lie on the board (y up). Built in the XZ plane.
         private static Mesh FlatMesh(string name, Vector3[] vertices, int[] triangles)
@@ -1048,16 +1256,6 @@ namespace StringAsASword.Presentation
             var uv = new Vector2[vertices.Length]; mesh.uv = uv;
             mesh.RecalculateNormals(); mesh.RecalculateBounds();
             return mesh;
-        }
-        private static Mesh DiscMesh(float radius, int steps = 28)
-        {
-            var v = new Vector3[steps + 1]; var t = new int[steps * 3];
-            for (int i = 0; i < steps; i++)
-            {
-                float a = i * Mathf.PI * 2 / steps; v[i + 1] = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * radius;
-                t[i * 3] = 0; t[i * 3 + 1] = (i + 1) % steps + 1; t[i * 3 + 2] = i + 1;
-            }
-            return FlatMesh("Disc", v, t);
         }
         /// <summary>A square (inner 0) or a square frame lying on the board, centred, sides in board units.</summary>
         private static Mesh SquareMesh(float outer, float inner)
@@ -1069,18 +1267,6 @@ namespace StringAsASword.Presentation
                 new Vector3(-h, 0, -h), new Vector3(-h, 0, h), new Vector3(h, 0, h), new Vector3(h, 0, -h),
                 new Vector3(-i, 0, -i), new Vector3(-i, 0, i), new Vector3(i, 0, i), new Vector3(i, 0, -i) },
                 new[] { 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7 });
-        }
-        /// <summary>Where a string is nailed into the board: a white head on a dark ring, so it reads on either square.</summary>
-        private Transform MakePin(Transform parent, string name, out Material underMaterial, out Material headMaterial)
-        {
-            var pin = new GameObject(name).transform; pin.SetParent(parent, false);
-            var under = DiscMesh(.12f); var head = DiscMesh(.07f);
-            resources.Add(under); resources.Add(head);
-            var u = MakeMesh(pin, "Under", under, underMaterial = Flat(Color.black)); u.transform.localPosition = Vector3.up * .012f;
-            var h = MakeMesh(pin, "Head", head, headMaterial = Flat(Color.white)); h.transform.localPosition = Vector3.up * .016f;
-            u.GetComponent<MeshRenderer>().sortingOrder = 2; h.GetComponent<MeshRenderer>().sortingOrder = 3;
-            pin.gameObject.SetActive(false);
-            return pin;
         }
         private LineRenderer MakeLine(Transform parent, string name, int points, float width)
         {
@@ -1101,13 +1287,14 @@ namespace StringAsASword.Presentation
             line.widthMultiplier = width;
             SetLineColor(line, new Color(1, 1, 1, alpha));
         }
-        private static void StringCurve(Vector3[] points, Vector3 a, Vector3 b, float amp, float phase, float time)
+        /// <summary>A string from <paramref name="a"/> to <paramref name="b"/> swinging by its first two partials (see Ring).</summary>
+        private static void StringCurve(Vector3[] points, Vector3 a, Vector3 b, float first, float second)
         {
             var across = Vector3.Cross((b - a).normalized, Vector3.up).normalized;
             for (int i = 0; i <= Segments; i++)
             {
-                float u = i / (float)Segments, w = Mathf.Sin(Mathf.PI * u) * amp * Mathf.Sin(time + phase + u * 9);
-                points[i] = Vector3.Lerp(a, b, u) + across * w + Vector3.up * (w * .7f);
+                float u = i / (float)Segments, w = Mathf.Sin(Mathf.PI * u) * first + Mathf.Sin(2 * Mathf.PI * u) * second;
+                points[i] = Vector3.Lerp(a, b, u) + across * w + Vector3.up * (w * .5f);
             }
         }
 
@@ -1159,6 +1346,146 @@ namespace StringAsASword.Presentation
             var mesh = new Mesh { name = "Lathe", vertices = v, uv = uv, triangles = t.ToArray() };
             mesh.RecalculateNormals(); mesh.RecalculateBounds();
             return mesh;
+        }
+        /// <summary>
+        /// A surface turned about y from a profile of (radius, height) points, bottom to top, with its own normals: smooth
+        /// where the profile bends by less than 40°, a hard edge where it bends more.
+        /// </summary>
+        private static Mesh Turned(Vector2[] profile, int steps = 32)
+        {
+            int segments = profile.Length - 1;
+            var normals = new Vector2[segments];
+            for (int k = 0; k < segments; k++)
+            {
+                var d = profile[k + 1] - profile[k];
+                normals[k] = d.sqrMagnitude > 1e-12f ? new Vector2(d.y, -d.x).normalized : Vector2.zero;
+            }
+            // A segment's normal at its end next to segment j: shared with j across a gentle bend, its own at a hard edge.
+            Vector2 EndNormal(int k, int j) =>
+                j < 0 || j >= segments || normals[j] == Vector2.zero || Vector2.Angle(normals[k], normals[j]) >= 40 ? normals[k] : (normals[k] + normals[j]).normalized;
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>();
+            for (int k = 0; k < segments; k++)
+            {
+                if (normals[k] == Vector2.zero) continue;
+                Vector2 p0 = profile[k], p1 = profile[k + 1], n0 = EndNormal(k, k - 1), n1 = EndNormal(k, k + 1);
+                for (int c = 0; c < steps; c++)
+                {
+                    float a0 = c * Mathf.PI * 2 / steps, a1 = (c + 1) * Mathf.PI * 2 / steps;
+                    int first = v.Count;
+                    foreach (var (p, normal, a) in new[] { (p0, n0, a0), (p1, n1, a0), (p0, n0, a1), (p1, n1, a1) })
+                    {
+                        v.Add(new Vector3(Mathf.Cos(a) * p.x, p.y, Mathf.Sin(a) * p.x));
+                        n.Add(new Vector3(Mathf.Cos(a) * normal.x, normal.y, Mathf.Sin(a) * normal.x));
+                    }
+                    t.Add(first); t.Add(first + 1); t.Add(first + 2); t.Add(first + 2); t.Add(first + 1); t.Add(first + 3);
+                }
+            }
+            return BuiltMesh("Turned", v, n, t);
+        }
+        private static Mesh BuiltMesh(string name, List<Vector3> vertices, List<Vector3> normals, List<int> triangles)
+        {
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(vertices); mesh.SetNormals(normals); mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+        /// <summary>
+        /// A flat piece cut to <paramref name="outline"/> (anticlockwise in x-y seen from +z): its faces at ±z, each domed by
+        /// <paramref name="dome"/>, joined by a rim rounded to <paramref name="round"/>. The tuning key's wing.
+        /// </summary>
+        private static Mesh Slab(Vector2[] outline, float thickness, float round, float dome, int roundSteps = 4)
+        {
+            int n = outline.Length;
+            var outward = new Vector2[n]; var inner = new Vector2[n];
+            for (int j = 0; j < n; j++)
+            {
+                Vector2 before = outline[(j + n - 1) % n], at = outline[j], after = outline[(j + 1) % n];
+                Vector2 e0 = (at - before).normalized, e1 = (after - at).normalized;
+                outward[j] = (new Vector2(e0.y, -e0.x) + new Vector2(e1.y, -e1.x)).normalized;
+                inner[j] = at - outward[j] * round;
+            }
+            var v = new List<Vector3>(); var normals = new List<Vector3>(); var t = new List<int>();
+            // The rim: a quarter round from the front face out to the edge, then one from the edge back to the back face.
+            float flat = thickness / 2 - round;
+            int rings = 0;
+            for (int half = 0; half < 2; half++)
+                for (int k = 0; k <= roundSteps; k++, rings++)
+                {
+                    float angle = Mathf.PI / 2 * (half + (float)k / roundSteps), centre = half == 0 ? flat : -flat;
+                    float sin = Mathf.Sin(angle), cos = Mathf.Cos(angle);
+                    for (int j = 0; j < n; j++)
+                    {
+                        var q = inner[j] + outward[j] * (round * sin);
+                        v.Add(new Vector3(q.x, q.y, centre + round * cos));
+                        normals.Add(new Vector3(outward[j].x * sin, outward[j].y * sin, cos));
+                    }
+                }
+            for (int k = 0; k < rings - 1; k++)
+                for (int j = 0; j < n; j++)
+                {
+                    int next = (j + 1) % n, a = k * n + j, b = (k + 1) * n + j, c = k * n + next, d = (k + 1) * n + next;
+                    t.Add(a); t.Add(b); t.Add(c); t.Add(c); t.Add(b); t.Add(d);
+                }
+            // Each face, domed: rings drawn in towards the middle and raised, their normals leaning out.
+            var middle = Vector2.zero;
+            foreach (var q in inner) middle += q;
+            middle /= n;
+            (float scale, float lift, float lean)[] levels = { (1, 0, 0), (.7f, .55f, .22f), (.38f, .88f, .12f) };
+            foreach (float side in new[] { 1f, -1f })
+            {
+                int first = v.Count;
+                foreach (var (scale, lift, lean) in levels)
+                    for (int j = 0; j < n; j++)
+                    {
+                        var q = middle + (inner[j] - middle) * scale;
+                        v.Add(new Vector3(q.x, q.y, side * (thickness / 2 + dome * lift)));
+                        normals.Add(new Vector3(outward[j].x * lean, outward[j].y * lean, side).normalized);
+                    }
+                int centre = v.Count;
+                v.Add(new Vector3(middle.x, middle.y, side * (thickness / 2 + dome))); normals.Add(new Vector3(0, 0, side));
+                for (int k = 0; k < levels.Length - 1; k++)
+                    for (int j = 0; j < n; j++)
+                    {
+                        int next = (j + 1) % n, a = first + k * n + j, b = first + (k + 1) * n + j, c = first + k * n + next, d = first + (k + 1) * n + next;
+                        if (side > 0) { t.Add(a); t.Add(c); t.Add(b); t.Add(c); t.Add(d); t.Add(b); }
+                        else { t.Add(a); t.Add(b); t.Add(c); t.Add(c); t.Add(b); t.Add(d); }
+                    }
+                int last = first + (levels.Length - 1) * n;
+                for (int j = 0; j < n; j++)
+                {
+                    int next = last + (j + 1) % n;
+                    if (side > 0) { t.Add(last + j); t.Add(next); t.Add(centre); }
+                    else { t.Add(last + j); t.Add(centre); t.Add(next); }
+                }
+            }
+            return BuiltMesh("Slab", v, normals, t);
+        }
+        /// <summary>A square lying on the board (y up), centred, half a side of <paramref name="half"/>, with uv.</summary>
+        private static Mesh ShadowQuad(float half)
+        {
+            var mesh = new Mesh { name = "Shadow",
+                vertices = new[] { new Vector3(-half, 0, -half), new Vector3(-half, 0, half), new Vector3(half, 0, half), new Vector3(half, 0, -half) },
+                uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) },
+                triangles = new[] { 0, 1, 2, 0, 2, 3 } };
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            return mesh;
+        }
+        /// <summary>A soft round shadow: opaque in the middle, fading out to the edge.</summary>
+        private Texture2D SoftSpot()
+        {
+            const int size = 32;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Prologue Soft Spot", wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + .5f) / size * 2 - 1, dy = (y + .5f) / size * 2 - 1, r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = 1 - Smooth01(Mathf.Clamp01((r - .15f) / .85f));
+                    pixels[y * size + x] = new Color(1, 1, 1, alpha * alpha);
+                }
+            texture.SetPixels(pixels); texture.Apply();
+            resources.Add(texture);
+            return texture;
         }
         private static Mesh Box()
         {

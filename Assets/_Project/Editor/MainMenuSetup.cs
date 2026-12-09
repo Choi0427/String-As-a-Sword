@@ -13,13 +13,35 @@ namespace StringAsASword.Editor
         public const string ScenePath = "Assets/_Project/Scenes/MainMenu.unity";
         public const string InvertMaterialPath = "Assets/_Project/Art/Materials/MenuInvertLeft.mat";
         public const string BackgroundPath = "Assets/_Project/Art/UI/Menu/MainMenu_Logo_BG.png";
+        // The same picture in layers, back to front (ArtSet.mainMenuBackground / mainMenuStrings / mainMenuLogo).
+        public const string LayerBackgroundPath = "Assets/_Project/Art/UI/Menu/MainMenu_BG.png",
+            LayerStringsPath = "Assets/_Project/Art/UI/Menu/MainMenu_Strings.png",
+            LayerLogoPath = "Assets/_Project/Art/UI/Menu/MainMenu_Logo.png";
+
+        /// <summary>Fills the main menu's empty art slots from Art/UI/Menu. Slots already set are kept.</summary>
+        [MenuItem("String As a Sword/Art/Set Up Main Menu Layers")]
+        public static void AssignArt()
+        {
+            var art = PrototypeSceneSetup.EnsureArtSet();
+            bool changed = Fill(ref art.mainMenuDark, BackgroundPath);
+            changed |= Fill(ref art.mainMenuBackground, LayerBackgroundPath);
+            changed |= Fill(ref art.mainMenuStrings, LayerStringsPath);
+            changed |= Fill(ref art.mainMenuLogo, LayerLogoPath);
+            if (changed) { EditorUtility.SetDirty(art); AssetDatabase.SaveAssets(); }
+            Debug.Log("[MainMenu] Layers: " + (art.HasMainMenuLayers ? "background, strings, logo" : "missing, the one-piece picture shows"));
+        }
+        private static bool Fill(ref Sprite slot, string path)
+        {
+            if (slot != null) return false;
+            slot = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            return slot != null;
+        }
 
         [MenuItem("String As a Sword/Build Main Menu Scene")]
         public static void Build()
         {
+            AssignArt();
             var art = PrototypeSceneSetup.EnsureArtSet();
-            var background = AssetDatabase.LoadAssetAtPath<Sprite>(BackgroundPath);
-            if (art.mainMenuDark == null && background != null) { art.mainMenuDark = background; EditorUtility.SetDirty(art); }
 
             var material = AssetDatabase.LoadAssetAtPath<Material>(InvertMaterialPath);
             if (material == null)

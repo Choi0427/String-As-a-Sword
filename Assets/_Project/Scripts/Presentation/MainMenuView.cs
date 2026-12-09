@@ -10,6 +10,9 @@ namespace StringAsASword.Presentation
 {
     /// <summary>
     /// Main menu from the Figma frame "Main Menu" (1920x1080): background art, 시작 / 설정 / 종료, footer credit.
+    /// The art comes in layers, back to front background, strings, logo (ArtSet.mainMenuBackground / Strings / Logo), and the
+    /// strings tremble and glow on the menu's beat (<see cref="MenuBeat"/>, <see cref="MenuStrings"/>). Without the layers the
+    /// one-piece picture (ArtSet.mainMenuDark) shows, still.
     /// After a clear the art turns white (Figma "Main Menu_White"; without it the left side is inverted in code).
     /// 시작 always opens with the prologue, then the tutorial, then the song (Esc skips the prologue and the tutorial).
     /// </summary>
@@ -28,8 +31,11 @@ namespace StringAsASword.Presentation
         [SerializeField] private Material invertMaterial;
 
         private TMP_FontAsset font;
-        private UnityEngine.UI.Image background;
-        private Material backgroundMaterial;
+        private UnityEngine.UI.Image background, strings, logo;
+        private Material backgroundMaterial, logoMaterial;
+        private MenuStrings stringEffect;
+        /// <summary>The menu's beat: the music's, or a silent 87 BPM clock until the music is delivered.</summary>
+        public MenuBeat Beat { get; private set; }
         private readonly TMP_Text[] labels = new TMP_Text[MenuLabels.Length];
         private readonly UnityEngine.UI.Image[] boxes = new UnityEngine.UI.Image[MenuLabels.Length];
         private UnityEngine.UI.Graphic footer;
@@ -65,8 +71,19 @@ namespace StringAsASword.Presentation
             var fitter = artRect.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
             fitter.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent; fitter.aspectRatio = 16f / 9f;
             background = Image(artRect, Color.white);
-            background.sprite = art.mainMenuDark; background.enabled = art.mainMenuDark != null;
             if (invertMaterial != null) background.material = backgroundMaterial = new Material(invertMaterial);
+            Beat = MenuBeat.Create(gameObject, art);
+            if (art.HasMainMenuLayers)
+            {
+                // Children of the art, so they share its 16:9 crop and draw over it: background < strings < logo.
+                strings = Image(Stretch(Rect(artRect, "MainMenu_Strings")), Color.white);
+                strings.sprite = art.mainMenuStrings;
+                stringEffect = MenuStrings.Attach(strings, art, Beat);
+                logo = Image(Stretch(Rect(artRect, "MainMenu_Logo")), Color.white);
+                logo.sprite = art.mainMenuLogo;
+                // The logo sits wholly in the left side the shader inverts, so a white menu without hand-made art gets a black logo.
+                if (invertMaterial != null) logo.material = logoMaterial = new Material(invertMaterial);
+            }
 
             for (int i = 0; i < MenuLabels.Length; i++)
             {
@@ -118,6 +135,8 @@ namespace StringAsASword.Presentation
         public float ArrivalCover => arrivalCover != null ? arrivalCover.color.a : 0;
         private void Update()
         {
+            // The mouse plays the strings only while they show and nothing else has the menu.
+            if (stringEffect != null) stringEffect.Interactive = strings.enabled && arrivalCover == null && !leaving && !SettingsOpen;
             if (arrivalCover != null)
             {
                 arrivalAge += Time.unscaledDeltaTime;
@@ -168,9 +187,18 @@ namespace StringAsASword.Presentation
         {
             White = GameFlow.Cleared;
             bool handMade = White && art.mainMenuWhite != null;
+            // The hand-made white picture has its own logo and strings painted in, so the layers step aside for it.
+            bool layered = art.HasMainMenuLayers && !handMade;
             if (handMade) background.sprite = art.mainMenuWhite;
+            else if (layered) background.sprite = art.mainMenuBackground;
             else if (art.mainMenuDark != null) background.sprite = art.mainMenuDark;
-            if (backgroundMaterial != null) backgroundMaterial.SetFloat("_Invert", White && !handMade ? 1 : 0);
+            background.enabled = background.sprite != null;
+            if (strings != null) strings.enabled = layered;
+            if (logo != null) logo.enabled = layered;
+            bool invert = White && !handMade;
+            if (backgroundMaterial != null) backgroundMaterial.SetFloat("_Invert", invert ? 1 : 0);
+            if (logoMaterial != null) logoMaterial.SetFloat("_Invert", invert ? 1 : 0);
+            if (stringEffect != null) stringEffect.Invert = invert;
             foreach (var box in boxes) box.color = White ? Invert(HoverBox) : HoverBox;
             if (art.mainMenuCredit != null) footer.color = White ? Hex(0xBFBFBF) : Color.white;
             else footer.color = White ? Invert(Footer) : Footer;
@@ -182,6 +210,11 @@ namespace StringAsASword.Presentation
             if (leaving) return;
             leaving = true;
             GameFlow.StartBattle(prologue, tutorial);
+        }
+        private void OnDestroy()
+        {
+            if (backgroundMaterial != null) Destroy(backgroundMaterial);
+            if (logoMaterial != null) Destroy(logoMaterial);
         }
 
         // --- Building blocks -------------------------------------------------------------------------------

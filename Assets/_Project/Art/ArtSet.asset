@@ -91,12 +91,27 @@ MonoBehaviour:
   mainMenuDark: {fileID: 21300000, guid: 9777af6bfeec6ff4985b1678bf6e208c, type: 3}
   mainMenuWhite: {fileID: 21300000, guid: e7b0fb4972684711b832a96bb6c200c1, type: 3}
   mainMenuCredit: {fileID: 21300000, guid: fa93713e7dff7fb44aadbf130438721f, type: 3}
+  mainMenuBackground: {fileID: 21300000, guid: 4df84a15b423432c9e9ce6d7de721224, type: 3}
+  mainMenuStrings: {fileID: 21300000, guid: a259d7c2345f4f7486724309c9363884, type: 3}
+  mainMenuLogo: {fileID: 21300000, guid: 67738afa4afd41cd9afc60cc048c3143, type: 3}
+  mainMenuMusic: {fileID: 8300000, guid: d7a6804e4e7741d58c5c77701618147d, type: 3}
+  mainMenuMusicVolume: 0.12
+  mainMenuBpm: 87
+  mainMenuFirstBeat: 0
+  mainMenuMetronome: 0
+  mainMenuStringShake: 1.6
+  mainMenuStringGlow: {r: 1, g: 1, b: 1, a: 0.55}
+  mainMenuStringGlowSize: 5
+  mainMenuStringDecay: 0.16
+  mainMenuOffbeat: 0.65
+  mainMenuPluckBend: 8
+  mainMenuPluckDecay: 0.5
+  mainMenuPluckVolume: 0.02
   menuFont: {fileID: 11400000, guid: 9f923aa8663272541816bacfcefebd7e, type: 2}
   skipKeyIcon: {fileID: 21300000, guid: 5383798c0dc8a734f80ff292291ce4bc, type: 3}
   promptJKeyIcon: {fileID: 21300000, guid: 60e62fc4a2d047399fbe135d98b5917d, type: 3}
   keyGuide: {fileID: 21300000, guid: 53027492787f48944b8aa2b5dee06f0c, type: 3}
   jAttackOn: {fileID: 21300000, guid: af97812505d444f5954c15c8820ee269, type: 3}
-  jAttackOff: {fileID: 21300000, guid: 918e779d15014eb093d4670000d29576, type: 3}
   screenFont: {fileID: 11400000, guid: cddfb65d7ebf8724d8854d7fb095a58e, type: 2}
   screenTitleFont: {fileID: 11400000, guid: 463bb0403a855ea49ae21e168c3b27c5, type: 2}
   outcomeFont: {fileID: 11400000, guid: f11cdb3b0dd6fd645aef4c90eafe389a, type: 2}
