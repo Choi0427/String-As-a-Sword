@@ -22,6 +22,8 @@ namespace StringAsASword.Combat
             // The knight's start when it was not the settings' (carried over from the tutorial). Older logs have none.
             public bool customStart;
             public int startX, startY;
+            // The run's switches (difficulty 쉬움 = healOnNoise, and the developer switches). Older logs have none (all off).
+            public bool healOnNoise, invincible, ignoreBossHp;
             public double endTime;
             public string termination, finalStateHash;
             public int[] analysisEnds;
@@ -59,7 +61,8 @@ namespace StringAsASword.Combat
             {
                 writer.WriteLine(JsonUtility.ToJson(new Line { type = "header", seed = battle.Seed, settings = battle.Settings,
                     chartHash = ChartHash(battle.Settings), configHash = Hash(JsonUtility.ToJson(battle.Settings)), analysisEnds = battle.AnalysisEnds,
-                    customStart = battle.CustomStart, startX = battle.StartPosition.X, startY = battle.StartPosition.Y }));
+                    customStart = battle.CustomStart, startX = battle.StartPosition.X, startY = battle.StartPosition.Y,
+                    healOnNoise = battle.HealOnNoise, invincible = battle.Invincible, ignoreBossHp = battle.IgnoreBossHp }));
                 foreach (var input in battle.Inputs) writer.WriteLine(JsonUtility.ToJson(new Line { type = "input", input = input }));
                 foreach (var e in battle.Events) writer.WriteLine(JsonUtility.ToJson(new Line { type = "event", battleEvent = e }));
                 foreach (var n in battle.Records) writer.WriteLine(JsonUtility.ToJson(new Line { type = "note", note = n }));
@@ -88,6 +91,7 @@ namespace StringAsASword.Combat
                 throw new InvalidDataException("Replay version or content hash mismatch.");
             var battle = new BattleSession(header.settings, header.seed, header.analysisEnds == null || header.analysisEnds.Length == 0 ? null : header.analysisEnds);
             if (header.customStart) battle.Reset(1, header.seed, new StringAsASword.Board.GridPosition(header.startX, header.startY));
+            battle.HealOnNoise = header.healOnNoise; battle.Invincible = header.invincible; battle.IgnoreBossHp = header.ignoreBossHp;
             foreach (string text in lines)
             {
                 var line = JsonUtility.FromJson<Line>(text);
