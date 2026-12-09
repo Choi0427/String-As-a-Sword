@@ -65,7 +65,7 @@ namespace StringAsASword.Presentation
         private PrototypeGame game;
         private RectTransform root;
         private RectTransform boardOverlay;
-        private TMP_Text countIn, devLabel;
+        private TMP_Text countIn;
         private int countInShown = -1;
         private GameObject overlay;
         private NotePresenter notes;
@@ -163,8 +163,6 @@ namespace StringAsASword.Presentation
             countIn = Text(root, "Resume Countdown", "", Vector2.zero, new Vector2(320, 180), 112, Color.white);
             if (art.outcomeFont != null) countIn.font = art.outcomeFont;
             countIn.alignment = TextAlignmentOptions.MidlineGeoAligned;
-            devLabel = Text(root, "Label", "", new Vector2(-560,-428), new Vector2(460,30), 15, Muted);
-            devLabel.alignment = TextAlignmentOptions.Left;
             // Noise on the board draws over all of the battle HUD built above (board, marks, countdown numbers, strings,
             // crown); only the ready card and the pause / game-over screens, built below, cover it.
             boardWorld.BuildNoiseOverlay(root);
@@ -539,8 +537,6 @@ namespace StringAsASword.Presentation
                 countInShown = beatsLeft;
                 if (beatsLeft > 0) countIn.SetText("{0}", beatsLeft); else countIn.text = string.Empty;
             }
-            bool autoPlay = Core.GameFlow.AutoPlay;
-            devLabel.text=game.Battle.Invincible || game.Battle.IgnoreBossHp || autoPlay ? "DEV MODE" + (autoPlay ? " / AUTO PLAY" : "") + (game.Battle.Invincible ? " / INVINCIBLE" : "") + (game.Battle.IgnoreBossHp ? " / BOSS HP OFF" : "") : "";
             // The ready card is only seen when the battle scene is played without the menu; pause and game over are BattleScreens.
             bool show=game.State==PrototypeState.Ready;
             overlay.SetActive(show);

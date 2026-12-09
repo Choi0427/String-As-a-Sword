@@ -136,6 +136,42 @@ namespace StringAsASword.Presentation
         public Sprite mainMenuDark, mainMenuWhite;
         [Tooltip("Inspired by credit shown in the bottom-left corner of the main menu.")]
         public Sprite mainMenuCredit;
+        [Header("Main menu layers and beat (Docs/GameFlow.md 메인화면)")]
+        [Tooltip("The main menu split into layers, each on the full 3840x2160 canvas, drawn back to front: background, strings, " +
+            "logo. With all three the strings tremble and glow on the menu's beat. Any slot empty = the one-piece mainMenuDark. " +
+            "After a clear the hand-made mainMenuWhite (logo and strings painted in) replaces all three.")]
+        public Sprite mainMenuBackground, mainMenuStrings, mainMenuLogo;
+        [Tooltip("Main menu music, looped. The strings follow its beat (mainMenuBpm from mainMenuFirstBeat), however long it runs. " +
+            "Empty = a silent clock at mainMenuBpm drives them (mainMenuMetronome makes it audible).")]
+        public AudioClip mainMenuMusic;
+        [Tooltip("Level of the main menu music at full volume. 0.03 = the battle song's level.")]
+        [Range(0, 1)] public float mainMenuMusicVolume = .03f;
+        [Tooltip("Tempo of the main menu's beat.")]
+        [Min(1)] public float mainMenuBpm = 87;
+        [Tooltip("Seconds into mainMenuMusic where beat 1 of the first bar falls (beats before it in the file are skipped).")]
+        [Min(0)] public float mainMenuFirstBeat;
+        [Tooltip("Without mainMenuMusic: tick the prologue's metronome (uiMoveSound, louder on beat 1) on every beat, " +
+            "to check the strings against a sound. Can be turned on in Play mode.")]
+        public bool mainMenuMetronome;
+        [Tooltip("How far the strings swing on a beat, in 1920x1080 pixels, at the middle of the screen (less towards the top and " +
+            "bottom). Read every frame, so it can be tuned in Play mode. 0 = still.")]
+        public float mainMenuStringShake = 1.6f;
+        [Tooltip("Glow round the strings on a beat, as it would look in Photoshop or Figma. RGB = colour; A = strength " +
+            "(0 = no glow, 1 = strong). The strings themselves brighten with it. Can be tuned in Play mode.")]
+        public Color mainMenuStringGlow = new Color(1, 1, 1, .55f);
+        [Tooltip("How far the strings' glow spreads: its blur radius (sigma) in 1920x1080 pixels. Can be tuned in Play mode.")]
+        public float mainMenuStringGlowSize = 5;
+        [Tooltip("Seconds for a beat's swing to die down to about a third; the glow lasts about twice as long. At 87 BPM a beat is 0.69 s.")]
+        public float mainMenuStringDecay = .16f;
+        [Tooltip("Strength of beats 2, 3 and 4 against beat 1 of each bar.")]
+        [Range(0, 1)] public float mainMenuOffbeat = .65f;
+        [Tooltip("The mouse plays the strings: crossing one catches it and bends it under the mouse; this far (1920x1080 pixels, "
+            + "at most 12) it slips off and rings with its note. 0 = the mouse leaves them alone. Can be tuned in Play mode.")]
+        public float mainMenuPluckBend = 8;
+        [Tooltip("Seconds for a string the mouse let go to die down to about a third (its glow lasts a little longer).")]
+        public float mainMenuPluckDecay = .5f;
+        [Tooltip("Level of a string's note when the mouse plucks it in full (open strings E A D G B E, synthesised). 0 = silent.")]
+        [Range(0, 1)] public float mainMenuPluckVolume = .01f;
         [Tooltip("Main menu and story text (Figma: Hakgyoansim Godeunjemok B). Empty = the OS Korean font at runtime.")]
         public TMP_FontAsset menuFont;
         [UnityEngine.Serialization.FormerlySerializedAs("prologueSkipKeyIcon")]
@@ -200,6 +236,8 @@ namespace StringAsASword.Presentation
 
         public bool HasCrown => crown != null && crownRegions != null && crownSpent != null && crownMaterial != null;
         public bool HasBackground => background != null || (backgroundLayers != null && backgroundLayers.Length > 0);
+        /// <summary>The main menu is delivered in layers (background, strings, logo), so its strings can move.</summary>
+        public bool HasMainMenuLayers => mainMenuBackground != null && mainMenuStrings != null && mainMenuLogo != null;
         /// <summary>The prologue's whole-board set is delivered (at least one layer has a picture).</summary>
         public bool HasPrologueBackground => prologueBackgroundLayers != null && System.Array.Exists(prologueBackgroundLayers, l => l.sprite != null);
     }

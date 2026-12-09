@@ -48,16 +48,66 @@ namespace StringAsASword.Tests
             }
             finally { Object.DestroyImmediate(pluck); }
         }
-        [Test] public void OnlyTheSixSoundsAreCuedAndThePluckHasAStandIn()
+        [Test] public void OnlyKnownSoundsAreCuedAndThePluckHasAStandIn()
         {
-            var palette = new[] { PrologueDefinition.ClockName, PrologueDefinition.PlaceName, PrologueDefinition.NoiseName,
-                PrologueDefinition.DistortionName, PrologueDefinition.StrainName, PrologueDefinition.PluckName };
+            var palette = new List<string> { PrologueDefinition.ClockName, PrologueDefinition.PlaceName, PrologueDefinition.NoiseName, PrologueDefinition.DistortionName,
+                PrologueDefinition.StrainName, PrologueDefinition.PluckName, PrologueDefinition.TunerSlamName,
+                PrologueDefinition.ChainPullName, PrologueDefinition.ChainStopName };
+            for (int i = 1; i <= 5; i++) palette.Add(PrologueDefinition.LaneNoteName(i));
             var all = new List<IntroDirector.Cue>();
             all.AddRange(IntroDirector.SectionACues()); all.AddRange(IntroDirector.WaitBarCues()); all.AddRange(IntroDirector.SectionBCues());
             foreach (var cue in all) Assert.That(palette, Does.Contain(cue.Clip), $"beat {cue.Beat}: {cue.Clip}");
             var b = IntroDirector.SectionBCues();
             Assert.That(b.Exists(c => c.Beat == 0 && c.Clip == PrologueDefinition.PluckName && c.Unless == null));
             Assert.That(b.FindAll(c => c.Unless == PrologueDefinition.PluckName), Has.Count.EqualTo(2), "The crackle and a heavy piece, until the pluck is delivered.");
+        }
+        [Test] public void ChainsCatchAtThePeakOfEachStruggleOnly()
+        {
+            bool Chain(IntroDirector.Cue c) => c.Clip == PrologueDefinition.ChainPullName || c.Clip == PrologueDefinition.ChainStopName;
+            var hits = IntroDirector.SectionACues().FindAll(Chain);
+            Assert.That(hits.Count, Is.EqualTo(4));
+            for (int i = 0; i < 2; i++)
+            {
+                float start = 24 + 2 * i; // the struggles on the king's two-beat pulse after the pin (22)
+                var pull = hits[2 * i];
+                var stop = hits[2 * i + 1];
+                Assert.That(pull.Clip, Is.EqualTo(PrologueDefinition.ChainPullName));
+                Assert.That(stop.Beat - pull.Beat, Is.EqualTo(.115f).Within(.00001f));
+                Assert.That(stop.Clip, Is.EqualTo(PrologueDefinition.ChainStopName));
+                Assert.That(stop.Beat, Is.EqualTo(start + .35f).Within(.00001f));
+                Assert.That(stop.Volume, Is.GreaterThan(pull.Volume));
+            }
+            Assert.That(IntroDirector.WaitBarCues().Exists(Chain), Is.False);
+            Assert.That(IntroDirector.SectionBCues().Exists(Chain), Is.False);
+        }
+        [Test] public void AllSixTuningKeysStrikeTogetherOneBeatAfterTheKnight()
+        {
+            var hits = IntroDirector.SectionACues().FindAll(c => c.Clip == PrologueDefinition.TunerSlamName);
+            Assert.That(hits.Count, Is.EqualTo(1));
+            Assert.That(hits[0].Beat, Is.EqualTo(23f), "one beat after the knight is pinned (22)");
+            Assert.That(hits[0].Volume, Is.GreaterThan(0));
+        }
+        [Test] public void EachStaffLinePlaysItsGuitarStringOnceInFlightOrderAfterTheTear()
+        {
+            var notes = IntroDirector.SectionBCues().FindAll(c => c.Clip.StartsWith("lane_"));
+            Assert.That(notes.Count, Is.EqualTo(5));
+            for (int i = 0; i < notes.Count; i++)
+            {
+                Assert.That(notes[i].Clip, Is.EqualTo(PrologueDefinition.LaneNoteName(i + 1)));
+                Assert.That(notes[i].Beat, Is.EqualTo(4 + .55f * i).Within(.00001f));
+                Assert.That(notes[i].Volume, Is.GreaterThan(0));
+            }
+        }
+        [Test] public void StaffNotesReuseTheFiveRemainingMenuStrings()
+        {
+            for (int i = 1; i < MenuStrings.Tuning.Length; i++)
+            {
+                string key = PrologueDefinition.LaneNoteName(i);
+                var note = data.Clip(key);
+                Assert.That(note, Is.Not.Null);
+                Assert.That(note.name, Is.EqualTo("Menu string " + (i + 1)));
+                Assert.That(data.Clip(key), Is.SameAs(note));
+            }
         }
         [Test] public void TheKnightsSecondTryLandsBetweenTheBeatsOfAClockThatNeverStops()
         {
