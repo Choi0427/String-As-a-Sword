@@ -25,6 +25,11 @@ namespace StringAsASword.Core
         private PrototypeView view;
         private double previousTime;
         private bool runSaved;
+        // Play log (PlayLog): when the song's battle started (realtime), the next progress line, the tutorial lesson last logged.
+        private float runStarted, nextProgress;
+        private int runPlay;
+        private const float ProgressSeconds = 15;
+        private TutorialStep? loggedStep;
         // The judge's input sync is fixed when the battle is built (and logged with it). A later change (the pause settings)
         // is applied by moving the battle's clock instead: the battle runs judgeShift seconds behind the song, so an input
         // is judged as if the judge had the new sync, and the run still replays from its log as it was played.
@@ -197,12 +202,14 @@ namespace StringAsASword.Core
             StopTutorial(); Bind(mainBattle, mainTimeline);
             input.Clear(); audioPlayer.Stop(); clock.Stop();
             CurrentBeat = -1; SessionId++; strikes?.Reset();
-            runSaved = false; ResumeAt = CountdownEnd = double.NegativeInfinity;
+            runSaved = true; ResumeAt = CountdownEnd = double.NegativeInfinity;
+            // Nothing to log until the battle goes live (FinishPrologue): a skipped prologue leaves no empty run behind.
             Battle.Reset(SessionId, stage.NoiseSeed);
             ApplySwitches();
             State = PrototypeState.Prologue; view.ResetFeedback();
             ScheduledSongAudio.Preload(song);
             intro.Play();
+            PlayLog.Event("prologue-start");
         }
         /// <summary>The director has fixed the handover: song time <paramref name="songTime"/> falls on DSP time <paramref name="dsp"/>.</summary>
         public void ScheduleSongFromPrologue(double dsp, double songTime)
@@ -216,9 +223,10 @@ namespace StringAsASword.Core
         public void FinishPrologue()
         {
             if (State != PrototypeState.Prologue) return;
-            input.Clear();
+            input.Clear(); runSaved = false;
             previousTime = SongTime;
             State = PrototypeState.Playing;
+            BeginRun("Prologue");
         }
         /// <summary>
         /// The prologue is always followed by the tutorial, like it is always played (Esc skips either): its last downbeat goes
@@ -229,12 +237,14 @@ namespace StringAsASword.Core
         public void PrologueIntoTutorial(double handoverDsp)
         {
             if (State != PrototypeState.Prologue) return;
+            PlayLog.Event("prologue-end");
             StartTutorial(handoverDsp, afterPrologue: true);
         }
         /// <summary>Esc in the prologue: on to the tutorial when it follows this prologue, else the song.</summary>
         public void SkipPrologue()
         {
             if (State != PrototypeState.Prologue) return;
+            PlayLog.Event("prologue-skip", "storyBeat", System.Math.Round(intro.StoryBeat, 1), "torn", intro.Torn);
             intro.Stop();
             if (TutorialFollowsPrologue) StartTutorial(); else StartSession();
         }
@@ -260,6 +270,8 @@ namespace StringAsASword.Core
             State = PrototypeState.Tutorial; view.ResetFeedback();
             ScheduledSongAudio.Preload(song);
             tutorial.Play(startDsp, afterPrologue);
+            loggedStep = null;
+            PlayLog.Event("tutorial-start", "afterPrologue", afterPrologue);
         }
         private (BattleSession, IBeatTimeline) CreateTutorialBattle()
         {
@@ -292,11 +304,14 @@ namespace StringAsASword.Core
             previousTime = SongTime; input.Clear();
             audioPlayer.Begin(song, clock, Timeline);
             tutorialHandover = downbeatDsp;
+            PlayLog.Event("tutorial-end");
+            BeginRun("Tutorial");
         }
         /// <summary>Esc in the tutorial: straight into the song.</summary>
         public void SkipTutorial()
         {
             if (State != PrototypeState.Tutorial) return;
+            PlayLog.Event("tutorial-skip", "step", tutorial != null ? tutorial.Step.ToString() : null);
             StartSession();
         }
         private void StopTutorial()
@@ -306,6 +321,7 @@ namespace StringAsASword.Core
         }
         public void StartSession()
         {
+            var cameFrom = State;
             SaveRun("Restarted");
 #if UNITY_EDITOR
             devEndingInvincible = false;
@@ -333,6 +349,13 @@ namespace StringAsASword.Core
             previousTime = SongTime;
             State = PrototypeState.Playing; view.ResetFeedback();
             audioPlayer.Begin(song, clock, Timeline);
+            BeginRun(cameFrom.ToString());
+        }
+        /// <summary>The song's battle is live: logged with the settings it runs with, and where it came from (a retry, the tutorial...).</summary>
+        private void BeginRun(string from)
+        {
+            runPlay = PlayLog.Play; runStarted = Time.realtimeSinceStartup; nextProgress = runStarted + ProgressSeconds;
+            PlayLog.Event("battle-start", PlayLog.Settings("session", SessionId, "from", from));
         }
 #if UNITY_EDITOR
         // DEV-ENDING-SKIP (editor only, compiled out of builds; remove before release).
@@ -381,6 +404,7 @@ namespace StringAsASword.Core
         {
             if (State != PrototypeState.Playing && State != PrototypeState.CountIn) return;
             clock.Stop(); audioPlayer.Stop(); input.Clear(); State = PrototypeState.Paused;
+            PlayLog.Event("pause", "session", SessionId, "tutorial", InTutorialBattle, "note", Battle.LastClosedNote, "songTime", System.Math.Round(SongTime, 2));
         }
         /// <summary>
         /// Pause screen "판으로 복귀": the song picks up a count-in before where it stopped, so the player can find the beat.
@@ -389,6 +413,7 @@ namespace StringAsASword.Core
         public void ResumeSession()
         {
             if (State != PrototypeState.Paused) return;
+            PlayLog.Event("resume", "session", SessionId);
             double at = clock.SongTime, beat = Timeline.SecondsPerBeat, rewind = song.CountInBeats * beat;
             ResumeAt = at;
             // Snap back to the music's beat grid (the chart's first note is on a beat). The pause can fall anywhere in a
@@ -408,7 +433,7 @@ namespace StringAsASword.Core
             StartSession();
         }
         /// <summary>The pause settings closed: apply what can change mid-battle (developer switches, difficulty, input sync; volume and music sync apply on resume).</summary>
-        public void ApplySettings() => ApplySwitches();
+        public void ApplySettings() { ApplySwitches(); PlayLog.Event("settings", PlayLog.Settings("session", SessionId)); }
         /// <summary>The input sync as saved now, against the one the battle was built with.</summary>
         private void ApplyInputSync() => judgeShift = (GameFlow.InputOffsetMs - inputOffsetMs) / 1000.0;
         /// <summary>The run's switches from the saved settings: the developer switches, the difficulty and the input sync.</summary>
@@ -465,6 +490,7 @@ namespace StringAsASword.Core
 #endif
         public void QuitGame()
         {
+            PlayLog.Event("quit", "state", State.ToString());
             PauseSession();
             SaveRun("Quit");
             if (GameFlow.HasMenu) { GameFlow.ReturnToMenu(); return; }
@@ -604,7 +630,7 @@ namespace StringAsASword.Core
                     FinaleStrike?.Invoke(auto);
                 // The epilogue never starts before the king has had its fall after the third strike.
                 if (State == PrototypeState.Finale && time >= FinaleEndTime && FinaleStruck && time >= FinaleLastStrikeTime + KingFallSeconds)
-                { State = PrototypeState.Epilogue; EpilogueStarted?.Invoke(); }
+                { State = PrototypeState.Epilogue; PlayLog.Event("epilogue"); EpilogueStarted?.Invoke(); }
                 else if (Battle.Outcome == BattleOutcome.Won && Battle.Settings.HasFinale && (State == PrototypeState.Playing || State == PrototypeState.CountIn))
                 {
                     // Won on the finishing run: keep the song and the notes going, without judgement.
@@ -623,22 +649,42 @@ namespace StringAsASword.Core
                     SaveRun("Completed");
                 }
                 previousTime = time;
+                LogProgress();
             }
             view.Render();
         }
         private void OnApplicationFocus(bool focused) { if (!focused && pauseOnFocusLoss && clock != null) PauseSession(); }
         private void OnApplicationPause(bool paused) { if (paused && clock != null) PauseSession(); }
+        // While the song's battle plays, a line every ProgressSeconds (a crash mid-run still leaves how far it got);
+        // in the tutorial, a line when each lesson starts (where visitors get stuck).
+        private void LogProgress()
+        {
+            if (State == PrototypeState.Playing && !InTutorialBattle && Time.realtimeSinceStartup >= nextProgress)
+            {
+                nextProgress = Time.realtimeSinceStartup + ProgressSeconds;
+                PlayLog.Event("progress", "session", SessionId, "note", Battle.LastClosedNote, "phase", Battle.Phases.PhaseId,
+                    "playerHp", Battle.PlayerHp, "bossHp", Battle.Health.TotalHp);
+            }
+            if (State == PrototypeState.Tutorial && tutorial != null && tutorial.Playing && loggedStep != tutorial.Step)
+            {
+                loggedStep = tutorial.Step;
+                PlayLog.Event("tutorial-step", "step", tutorial.Step.ToString());
+            }
+        }
         private void SaveRun(string termination)
         {
             if (Battle == null || SessionId == 0 || runSaved || InTutorialBattle) return;
+            string name = $"battle-{System.DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}-{SessionId}.jsonl", file = null;
             try
             {
-                BattleLog.Write(System.IO.Path.Combine(Application.persistentDataPath, "BattleLogs",
-                    $"battle-{System.DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}-{SessionId}.jsonl"), Battle, termination);
-                runSaved = true;
+                BattleLog.Write(System.IO.Path.Combine(Application.persistentDataPath, "BattleLogs", name), Battle, termination);
+                file = name;
             }
             catch (System.IO.IOException error) { Debug.LogError("Could not write battle log: " + error.Message); }
             catch (System.UnauthorizedAccessException error) { Debug.LogError("Could not write battle log: " + error.Message); }
+            // Once per run, written or not: a failed write is not retried under a later termination.
+            runSaved = true;
+            PlayLog.BattleEnded(Battle, runPlay, SessionId, termination, file, Time.realtimeSinceStartup - runStarted);
         }
         private void OnDestroy()
         {
