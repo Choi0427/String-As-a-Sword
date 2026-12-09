@@ -101,6 +101,33 @@ namespace StringAsASword.Presentation
                 source.playOnAwake = false; source.spatialBlend = 0; source.ignoreListenerPause = true;
                 sources.Add(source);
             }
+            bed = gameObject.AddComponent<AudioSource>();
+            bed.playOnAwake = false; bed.spatialBlend = 0; bed.ignoreListenerPause = true; bed.loop = true;
+        }
+        // The tutorial's bed (PrologueDefinition.tutorialLoop), looping under the clock.
+        private AudioSource bed;
+        /// <summary>Tests: the bed's source (null before the tutorial is first built).</summary>
+        internal AudioSource BedSource => bed;
+        /// <summary>
+        /// Beats over which the bed comes in after the prologue: Cue_B's tail fades out linearly over the same beats, cut from
+        /// the same piece, so the two sum back to the music unbroken. Cue_B and Tutorial_Loop are cut to match it.
+        /// </summary>
+        public const int BedCrossfadeBeats = 2;
+        /// <summary>
+        /// The bed's level (0..1 of its own) at tutorial beat <paramref name="beat"/>: after the prologue, in linearly over
+        /// <see cref="BedCrossfadeBeats"/> from the lead-in's first beat as Cue_B goes out; otherwise in over the lead-in bar.
+        /// Full while the lessons run, then dying away as the clock does from <paramref name="from"/> to nothing on
+        /// <paramref name="handover"/>, the song's downbeat (squared, as the ear hears it).
+        /// </summary>
+        public static float BedLevel(double beat, int from, int handover, bool afterPrologue)
+        {
+            float level = afterPrologue ? Mathf.Clamp01((float)(beat + LeadBeats) / BedCrossfadeBeats) : Smooth((float)beat, -LeadBeats, 0);
+            if (from >= 0 && handover > from)
+            {
+                float u = Mathf.Clamp01((float)((handover - beat) / (handover - from)));
+                level *= u * u;
+            }
+            return level;
         }
         /// <summary>
         /// Starts the lessons. <paramref name="startDsp"/> is the lead-in's first beat; the first note is a bar later.
@@ -121,6 +148,16 @@ namespace StringAsASword.Presentation
             nextTick = -LeadBeats; finishBeat = handoverBeat = fadeFrom = -1; handedOver = false;
             laneEnd = int.MaxValue; liftBeat = double.MaxValue;
             letterbox.Visible = true; card.Hide();
+            bed.Stop();
+            if (data.tutorialLoop != null)
+            {
+                // The prologue hands over on the frame after startDsp has passed: start that far into the loop, so the
+                // music stays on the clock's grid and in phase with Cue_B's tail.
+                double at = System.Math.Max(startDsp, AudioSettings.dspTime + .05);
+                bed.clip = data.tutorialLoop; bed.volume = 0;
+                bed.timeSamples = (int)(System.Math.Round((at - startDsp) * bed.clip.frequency) % bed.clip.samples);
+                bed.PlayScheduled(at);
+            }
             playing = true;
             LateUpdate();
         }
@@ -130,6 +167,7 @@ namespace StringAsASword.Presentation
             playing = false;
             Unsubscribe();
             foreach (var source in sources) source.Stop();
+            bed.Stop();
             letterbox.Visible = false; card.Hide();
             if (view.Screens != null) view.Screens.KeyGuideAlpha = 1;
         }
@@ -233,6 +271,7 @@ namespace StringAsASword.Presentation
             if (!playing) return;
             double now = AudioSettings.dspTime, beat = (now - origin) / spb;
             ScheduleTicks(now);
+            if (bed.clip != null) bed.volume = data.cueVolume * GameFlow.MusicVolume * BedLevel(beat, fadeFrom, handoverBeat, afterPrologue);
             if (!steps.Finished && !active && beat >= activeBeat && beat >= lineBeat) Activate();
             if (beat >= lineBeat && line != TutorialSteps.Guide(steps.Step))
             {

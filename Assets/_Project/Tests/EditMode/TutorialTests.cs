@@ -79,6 +79,32 @@ namespace StringAsASword.Tests
             }
             Assert.That(last, Is.LessThan(.05f), "Nearly nothing on the last tick before the song.");
         }
+        [Test] public void TheBedComesInOverTheLeadInAndDiesAwayWithTheClockToNothingOnTheSongsDownbeat()
+        {
+            int lead = TutorialDirector.LeadBeats;
+            Assert.That(TutorialDirector.BedLevel(-lead, -1, -1, false), Is.EqualTo(0), "On its own: silent on the lead-in's first beat.");
+            Assert.That(TutorialDirector.BedLevel(-lead / 2.0, -1, -1, false), Is.InRange(.1f, .9f), "Coming in over the lead-in bar.");
+            Assert.That(TutorialDirector.BedLevel(0, -1, -1, false), Is.EqualTo(1), "Full from the first note.");
+            Assert.That(TutorialDirector.BedLevel(40, -1, -1, true), Is.EqualTo(1), "Full while the lessons run.");
+            Assert.That(TutorialDirector.BedLevel(9.5, 10, 16, true), Is.EqualTo(1), "Full before the fade.");
+            float last = 1;
+            for (double beat = 10.25; beat < 16; beat += .25)
+            {
+                float level = TutorialDirector.BedLevel(beat, 10, 16, true);
+                Assert.That(level, Is.LessThan(last), $"Dying away ({beat}).");
+                last = level;
+            }
+            Assert.That(TutorialDirector.BedLevel(16, 10, 16, true), Is.EqualTo(0), "Nothing on the song's downbeat: stopping it there cannot click.");
+        }
+        [Test] public void AfterThePrologueTheBedTakesOverFromCueBsTailSoTheTwoSumToTheMusic()
+        {
+            int lead = TutorialDirector.LeadBeats, fade = TutorialDirector.BedCrossfadeBeats;
+            for (double t = 0; t <= fade; t += .25)
+            {
+                float bed = TutorialDirector.BedLevel(-lead + t, -1, -1, true), cueBTail = 1 - (float)(t / fade);
+                Assert.That(bed + cueBTail, Is.EqualTo(1).Within(1e-5), $"Linear on both sides of the same samples ({t} beats in).");
+            }
+        }
 
         // ── The practice battle ──
         private static BattleSettings Practice()

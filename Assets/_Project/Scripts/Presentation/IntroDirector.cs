@@ -12,11 +12,11 @@ namespace StringAsASword.Presentation
     /// wrong square), and the king's string puts it back; the second half a beat off (the noise is born of it), put back
     /// again; the third, half a beat off again, its own string slipping free. bind: six strings from the king catch it by
     /// the legs in the air, drag it down and pin it low to its square, each held by a guitar's tuning key stuck into the
-    /// board; the noise is torn off it and thrown away into the dark; the lowest string lights up and the knight takes it
+    /// board; the lowest string lights up and the knight takes it
     /// in its hand. The player plucks that string with J (현을 뜯는다). string: it becomes the sword. lanes: the five left
     /// stretch across the board and become the lanes; the king takes his pieces away. face: the knight and the king alone,
     /// the discarded noise settling on the board, each
-    /// piece of it crackling, distorted, as it comes (the first off the beat). Its last downbeat is the tutorial's (or the song's) start.
+    /// piece of it crackling as the knight's off-beat jumps did (the first off the beat). Its last downbeat is the tutorial's (or the song's) start.
     ///
     /// The picture is a pure function of the story beat (<see cref="IntroTimeline"/>). An intro camera renders the board
     /// world full screen; on the handover its pose and projection equal the battle's (board camera through the board
@@ -473,10 +473,29 @@ namespace StringAsASword.Presentation
                 tilt = Mathf.Lerp(-6, 0, Smooth(s, TearStory + .4f, TearStory + 1.4f)) + (u < 1 ? 10 * Mathf.Sin(Mathf.PI * u) : 0);
                 squash = Mathf.Lerp(.94f, 1, Smooth(s, TearStory, TearStory + .6f));
             }
+            // The noise catches the knight for a moment on each off-beat move (the noise's crackle, 18.5 and 20.5).
+            float width = 1;
+            foreach (float t in NoiseHits)
+            {
+                u = (s - t) / NoiseGlitchBeats;
+                if (u < 0 || u >= 1) continue;
+                float strength = 1 - u, step = Mathf.Floor(s * 24);
+                p.x += .06f * strength * Hash(step, 1);
+                width *= 1 + .25f * strength * Hash(step, 2);
+            }
             var knight = board.PlayerTransform;
             knight.localPosition = p;
             knight.localRotation = Quaternion.Euler(0, yaw, tilt);
-            knight.localScale = new Vector3(1, squash, 1);
+            knight.localScale = new Vector3(width, squash, 1);
+        }
+        // When the noise catches the knight, and for how long.
+        private static readonly float[] NoiseHits = { Try2, Try3 };
+        private const float NoiseGlitchBeats = .35f;
+        /// <summary>A steady pseudo-random value in [-1, 1] for a step and a channel (the picture stays a function of the beat).</summary>
+        private static float Hash(float step, float channel)
+        {
+            float h = Mathf.Sin(step * 12.9898f + channel * 78.233f) * 43758.5453f;
+            return (h - Mathf.Floor(h)) * 2 - 1;
         }
 
         // ---------------------------------------------------------------- the binding strings, the sword and the lanes
@@ -521,8 +540,11 @@ namespace StringAsASword.Presentation
         private Vector3[] kingBase, anchors;
         private const int Segments = 32;
         private static readonly float[] LaneZ = { -1.6f, -.8f, 0, .8f, 1.6f };
-        /// <summary>The story beat lane <paramref name="j"/> starts out from the board (the lowest first).</summary>
-        private static float LaneStart(int j) => Lanes + (4 - j) * .55f;
+        /// <summary>
+        /// The story beat lane <paramref name="j"/> starts out from the board (the lowest first): on the eighth notes from the
+        /// lanes' downbeat, each with its bass note.
+        /// </summary>
+        private static float LaneStart(int j) => Lanes + (4 - j) * .5f;
         private void BuildStrings()
         {
             var parent = new GameObject("Strings").transform; parent.SetParent(root, false);
@@ -883,15 +905,12 @@ namespace StringAsASword.Presentation
         }
 
         // ---------------------------------------------------------------- noise (R4-A)
-        private Transform spark;
-        private readonly Transform[] fragments = new Transform[DistortionFalloff.Length];
+        private readonly Transform[] fragments = new Transform[ScatterFalloff.Length];
         // Where the discarded noise settles in the face shot: between the knight and the king, the first (g3) where the
         // tutorial's noise lesson puts its own.
         private static readonly string[] FragmentCells = { "g3", "d4", "f5", "b6", "e7" };
-        // Up and away over the board into the dark, out of the top of the bind shot.
-        private static readonly Vector3 Discarded = new Vector3(-1.5f, 3.5f, 3.0f);
         /// <summary>
-        /// When a discarded piece of noise appears in the face shot, with its crackle: every half beat from the off beat after
+        /// When a discarded piece of noise appears in the face shot, with its sound: every half beat from the off beat after
         /// the cut (48.5-50.5). Before, the noise lived only between the beats; on the board the king has left, two of them
         /// come down on his beat.
         /// </summary>
@@ -900,7 +919,6 @@ namespace StringAsASword.Presentation
         {
             var parent = new GameObject("Noise").transform; parent.SetParent(root, false);
             Texture texture = view.Art.noiseSprite != null ? view.Art.noiseSprite.texture : null;
-            spark = MakeNoise(parent, texture);
             for (int i = 0; i < fragments.Length; i++) fragments[i] = MakeNoise(parent, texture);
         }
         private Transform MakeNoise(Transform parent, Texture texture)
@@ -912,22 +930,6 @@ namespace StringAsASword.Presentation
         }
         private void RenderNoise(float s)
         {
-            var knight = board.PlayerTransform.localPosition;
-            var offset = new Vector3(.55f, 1.0f, 0);
-            // Born of the knight's off-beat landing and carried with it; torn off it when it is pinned and thrown into the dark.
-            if (s >= Try2 && s < Pinned)
-            {
-                float burst = Mathf.Lerp(1.5f, 1.1f, Smooth(s, Try2, Try2 + .5f)) + .4f * Smooth(s, Try3, Try3 + .2f) * (1 - Smooth(s, Try3 + .3f, Caught));
-                Billboard(spark, knight + offset, burst, Smooth(s, Try2, Try2 + .2f));
-            }
-            else if (s >= Pinned && s < Pinned + 1.8f)
-            {
-                float u = Mathf.Clamp01((s - Pinned) / 1.8f);
-                var p = Vector3.Lerp(Cell("g1") + offset, Discarded, 1 - (1 - u) * (1 - u));
-                float flicker = .75f + .25f * Mathf.Sin(s * 60);
-                Billboard(spark, p, Mathf.Lerp(1.1f, .6f, u), (1 - Smooth(s, Pinned + 1, Pinned + 1.8f)) * flicker);
-            }
-            else Billboard(spark, Vector3.zero, 1, 0);
             // The discarded pieces of it come down out of the dark and settle on the board; at the handover they sink into it.
             float sink = Smooth(s, Handover, Handover + 1.4f);
             for (int i = 0; i < fragments.Length; i++)
@@ -1042,9 +1044,14 @@ namespace StringAsASword.Presentation
         }
         /// <summary>The noise's crackle at its level: about as loud as a piece set down.</summary>
         public const float NoiseVolume = .3f;
-        /// <summary>The discarded noise's distorted crackle as each piece of it comes back (face shot), loudest first.</summary>
-        public const float DistortionVolume = .3f;
-        private static readonly float[] DistortionFalloff = { 1, .85f, .7f, .6f, .5f };
+        /// <summary>
+        /// The chains' short double contact as the knight struggles: a pull, then the stop as the strings go taut.
+        /// </summary>
+        public const float ChainLead = .115f, ChainPullVolume = .32f, ChainStopVolume = .58f;
+        /// <summary>The discarded noise coming back in the face shot: its crackle at <see cref="NoiseVolume"/> times these, loudest first.</summary>
+        public static readonly float[] ScatterFalloff = { 1, .85f, .7f, .6f, .5f };
+        /// <summary>The staff's bass line: its root (F#2, on the lanes' downbeat) and the four notes after it.</summary>
+        public const float BassRootVolume = .28f, BassVolume = .22f;
         /// <summary>A piece set down hard: the knight pinned to its square.</summary>
         public const float HeavyPlace = 1.8f;
         /// <summary>Section A's sounds, on story beats 0-32 (the guide tracks render these too).</summary>
@@ -1069,8 +1076,8 @@ namespace StringAsASword.Presentation
                 cues.Add(new Cue(t, PrologueDefinition.StrainName));
                 // A short double contact ending exactly when the strings pull taut.
                 float stop = t + StruggleCatch;
-                cues.Add(new Cue(stop - .115f, PrologueDefinition.ChainPullName, .32f * force));
-                cues.Add(new Cue(stop, PrologueDefinition.ChainStopName, .58f * force));
+                cues.Add(new Cue(stop - ChainLead, PrologueDefinition.ChainPullName, ChainPullVolume * force));
+                cues.Add(new Cue(stop, PrologueDefinition.ChainStopName, ChainStopVolume * force));
             }
             cues.Sort((a, b) => a.Beat.CompareTo(b.Beat));
             return cues;
@@ -1093,14 +1100,20 @@ namespace StringAsASword.Presentation
                 new Cue(0, PrologueDefinition.NoiseName, NoiseVolume, PrologueDefinition.PluckName),
                 new Cue(.02f, PrologueDefinition.PlaceName, HeavyPlace, PrologueDefinition.PluckName),
             };
-            // Both halves of each staff line launch together. Play its remaining guitar string once.
+            // The five strings left become the staff to a plain bass line in the song's key (F#m): one note as each line
+            // launches, on the eighth notes from the lanes' downbeat, the root first and a little louder. It rings out before
+            // the cut to the face shot (48). A composed section B, once delivered, plays instead.
             for (int j = LaneZ.Length - 1; j >= 0; j--)
-                cues.Add(new Cue(LaneStart(j) - TearStory, PrologueDefinition.LaneNoteName(LaneZ.Length - j), 1f / 6));
+            {
+                int number = LaneZ.Length - j;
+                cues.Add(new Cue(LaneStart(j) - TearStory, PrologueDefinition.BassNoteName(number), number == 1 ? BassRootVolume : BassVolume, PrologueDefinition.CueBName));
+            }
             for (int b = (int)(Lanes - TearStory); b < IntroTimeline.AfterTear; b++)
                 cues.Add(new Cue(b, PrologueDefinition.ClockName, (TearStory + b) % 4 == 0 ? .45f : .3f));
-            // The discarded noise comes back: a distorted crackle with each piece of it, quieter as they spread.
-            for (int i = 0; i < DistortionFalloff.Length; i++)
-                cues.Add(new Cue(FragmentStart(i) - TearStory, PrologueDefinition.DistortionName, DistortionVolume * DistortionFalloff[i]));
+            // The discarded noise comes back: each piece of it with the crackle the knight's off-beat jumps made, quieter as
+            // they spread.
+            for (int i = 0; i < ScatterFalloff.Length; i++)
+                cues.Add(new Cue(FragmentStart(i) - TearStory, PrologueDefinition.NoiseName, NoiseVolume * ScatterFalloff[i]));
             cues.Sort((a, b) => a.Beat.CompareTo(b.Beat));
             return cues;
         }
@@ -1123,8 +1136,8 @@ namespace StringAsASword.Presentation
             foreach (var clip in new[] { data.Tick(false), data.Tick(true) }) if (clip != null) clip.LoadAudioData();
             before.AddRange(SectionACues());
             after.AddRange(SectionBCues());
-            // Render the five notes before playback, away from the DSP scheduling deadline.
-            for (int i = 1; i <= LaneZ.Length; i++) data.Clip(PrologueDefinition.LaneNoteName(i));
+            // Render the five bass notes before playback, away from the DSP scheduling deadline.
+            if (data.cueB == null) for (int i = 1; i <= LaneZ.Length; i++) data.Clip(PrologueDefinition.BassNoteName(i));
             waitBar.AddRange(WaitBarCues());
         }
         private AudioSource stemA, stemB;

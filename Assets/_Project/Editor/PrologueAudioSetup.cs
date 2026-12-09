@@ -10,13 +10,13 @@ namespace StringAsASword.Editor
     /// Wires the delivered prologue audio (intro review S1-B, S2-A, prologue revision R6-A; Docs/IntroAssets.md) into
     /// Resources/Prologue.asset: the composed cue (Audio/Prologue/Cue/Cue_A, Cue_Wait, Cue_B), the recorded chess clock
     /// (Audio/Prologue/Clock/Clock_Tick, Clock_Accent) and the string recordings (Audio/Prologue/String/String_Strain,
-    /// String_Pluck). Sets their import settings and checks each piece against its beats. A missing file leaves its slot
+    /// String_Pluck), and the tutorial's bed (Audio/Tutorial/Tutorial_Loop). Sets their import settings and checks each piece against its beats. A missing file leaves its slot
     /// empty, so its stand-in (or nothing) plays. Re-running is safe.
     /// </summary>
     public static class PrologueAudioSetup
     {
         public const string CueFolder = "Assets/_Project/Audio/Prologue/Cue/", ClockFolder = "Assets/_Project/Audio/Prologue/Clock/",
-            StringFolder = "Assets/_Project/Audio/Prologue/String/";
+            StringFolder = "Assets/_Project/Audio/Prologue/String/", TutorialLoopPath = "Assets/_Project/Audio/Tutorial/Tutorial_Loop.wav";
         public const string DefinitionPath = "Assets/_Project/Resources/Prologue.asset";
 
         [MenuItem("String As a Sword/Audio/Set Up Prologue Audio")]
@@ -33,6 +33,7 @@ namespace StringAsASword.Editor
             definition.clockAccent = Clock("Clock_Accent", report);
             definition.stringStrain = StringSound("String_Strain", 3, "nothing plays (the knight strains in silence)", report);
             definition.stringPluck = StringSound("String_Pluck", 2, "the noise's crackle over a heavy piece stands in", report);
+            definition.tutorialLoop = TutorialLoop(report);
             EditorUtility.SetDirty(definition);
             AssetDatabase.SaveAssets();
             string text = "Prologue audio set up:\n" + string.Join("\n", report);
@@ -104,6 +105,23 @@ namespace StringAsASword.Editor
             var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
             report.Add(clip.length > longest ? $"! {name}: {clip.length:0.000} s is longer than {longest} s; trim it so it ends within the shot."
                 : $"  {name}: {clip.length:0.000} s.");
+            return clip;
+        }
+        // The tutorial's bed: the prologue's music carried on, imported as the cues are (decompressed on load, so the loop
+        // point is sample-exact).
+        private static AudioClip TutorialLoop(List<string> report)
+        {
+            var importer = AssetImporter.GetAtPath(TutorialLoopPath) as AudioImporter;
+            if (importer == null) { report.Add("  Tutorial_Loop: not delivered, the tutorial has only its clock."); return null; }
+            importer.loadInBackground = false;
+            var settings = importer.defaultSampleSettings;
+            settings.loadType = AudioClipLoadType.DecompressOnLoad; settings.compressionFormat = AudioCompressionFormat.Vorbis;
+            settings.quality = .9f; settings.preloadAudioData = true;
+            importer.defaultSampleSettings = settings;
+            SetNormalize(importer, false);
+            importer.SaveAndReimport();
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(TutorialLoopPath);
+            report.Add($"  Tutorial_Loop: {clip.length:0.000} s loop ({clip.length / (60f / 87):0.00} beats), {clip.channels} ch, {clip.frequency} Hz.");
             return clip;
         }
         // "Normalize" is only exposed through the serialized importer.

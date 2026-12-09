@@ -248,6 +248,52 @@ namespace StringAsASword.Presentation
             return clip;
         }
 
+        /// <summary>
+        /// A clean electric bass note played with the fingers: the same plucked-string model as <see cref="Note"/>, without the
+        /// fuzz, with the lows kept (the guitar's cabinet cuts under 115 Hz, where a bass lives) and a darker, longer ring.
+        /// </summary>
+        public static AudioClip Bass(string name, float hz)
+        {
+            const int Rate = 48000;
+            const float Seconds = 3.2f, Ring = 1.4f, Fade = .6f, PeakLevel = .3f;
+            int length = (int)(Rate * Seconds), period = Mathf.Max(2, Mathf.CeilToInt(Rate / hz));
+            float fraction = period - Rate / hz;
+            var line = new float[period];
+            // Plucked by a finger over the neck end of the pickup: round, few upper harmonics.
+            for (int h = 1; h <= 16 && h * hz < 2500; h++)
+            {
+                float weight = Mathf.Sin(.27f * Mathf.PI * h) / Mathf.Pow(h, 1.3f);
+                for (int i = 0; i < period; i++) line[i] += weight * Mathf.Sin(2 * Mathf.PI * h * i / period);
+            }
+            float loss = Mathf.Exp(-1f / (Ring * hz));
+            float dcCut = 1 - Mathf.Exp(-2 * Mathf.PI * 30 / Rate), highCut = 1 - Mathf.Exp(-2 * Mathf.PI * 1800 / Rate);
+            float dc = 0, low1 = 0, low2 = 0, attack = .004f * Rate, peak = 1e-6f;
+            var samples = new float[length];
+            for (int i = 0; i < length; i++)
+            {
+                int at = i % period;
+                float y = line[at];
+                line[at] = loss * (y + fraction * (line[(at + 1) % period] - y));
+                // A little amp warmth, no fuzz.
+                float driven = Mathf.Clamp(1.6f * y, -1f, 1f);
+                float amp = driven * (1.5f - .5f * driven * driven);
+                dc += dcCut * (amp - dc);
+                low1 += highCut * (amp - dc - low1);
+                low2 += highCut * (low1 - low2);
+                samples[i] = low2 * Mathf.Clamp01(i / attack);
+                peak = Mathf.Max(peak, Mathf.Abs(samples[i]));
+            }
+            int fade = (int)(Rate * Fade);
+            for (int i = 0; i < length; i++)
+            {
+                float tail = Mathf.Clamp01((length - i) / (float)fade);
+                samples[i] *= PeakLevel / peak * tail * tail;
+            }
+            var clip = AudioClip.Create(name, length, 1, Rate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
         private void OnDestroy()
         {
             foreach (var voice in voices) if (voice != null) voice.Stop();
