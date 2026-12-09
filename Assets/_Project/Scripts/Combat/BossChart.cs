@@ -97,6 +97,11 @@ namespace StringAsASword.Combat
         private readonly List<BossChartAttack> attacks = new List<BossChartAttack>();
         /// <summary>The one `track=` lock lead: every lock-on locks two notes before its hit, so the player has one rule to learn and exactly two actions to get out.</summary>
         public const int TrackLead = 2;
+        /// <summary>
+        /// The longest warning a chart attack may have. Longer than the random schedule's ceiling so a wide area can still be
+        /// left from any cell: the last flood (7 rows) needs 8 notes for a knight on the bottom row to reach the far row.
+        /// </summary>
+        public const int WarningCeiling = 8;
         public IReadOnlyList<BossChartSection> Sections => sections;
         public IReadOnlyDictionary<string, BossChartShape> Shapes => shapes;
         /// <summary>Ordered by publish note, then by line.</summary>
@@ -248,8 +253,8 @@ namespace StringAsASword.Combat
             if (note < 0) throw new BossChartException(line, "노트는 0 이상이어야 해요.");
             if (!shapes.TryGetValue(tokens[1], out var shape)) throw new BossChartException(line, $"모르는 모양 '{tokens[1]}'");
             int warning = Int(tokens[2], line, "경고");
-            if (warning < 1 || warning > RandomAttackSchedule.WarningCeiling)
-                throw new BossChartException(line, $"경고는 1~{RandomAttackSchedule.WarningCeiling}노트예요: {warning}");
+            if (warning < 1 || warning > WarningCeiling)
+                throw new BossChartException(line, $"경고는 1~{WarningCeiling}노트예요: {warning}");
             int hits = 1, every = 1, minPhase = 1;
             var piece = default(PieceChoice);
             int track = 0; bool trackGiven = false;
