@@ -206,26 +206,31 @@ namespace StringAsASword.Presentation
         }
         /// <summary>
         /// The finishing run is announced: the boss is empty and the song is in its last bar before the strikes (or the strikes
-        /// are waiting). The attack row lights up and "J 벤다 ×3" counts the strikes left, until the third.
+        /// are waiting). "J 벤다 ×3" counts the strikes left, until the third.
         /// </summary>
-        public bool StrikeCall
-        {
-            get
-            {
-                var battle = game.Battle;
-                if (battle == null || !battle.Settings.HasFinale || game.InTutorialBattle) return false;
-                if (game.State == PrototypeState.Finale) return !game.FinaleStruck;
-                return game.State == PrototypeState.Playing && battle.KingStunned && battle.Outcome == Combat.BattleOutcome.Running &&
-                    battle.LastClosedNote + 1 >= battle.Settings.FinishNote - StrikeCallNotes;
-            }
-        }
+        public bool StrikeCall => Calling(StrikeCallNotes);
+        /// <summary>
+        /// The attack row lights up earlier than the call: from the moment the chart's last flood starts showing (note 290), so
+        /// the row the flood leaves safe is the row that glows while it rises. It stays lit until the third strike.
+        /// </summary>
+        public bool RowGuide => Calling(RowGuideNotes);
         /// <summary>How many notes before the finishing note the call starts.</summary>
         public const int StrikeCallNotes = 4;
+        /// <summary>How many notes before the finishing note the attack row lights up.</summary>
+        public const int RowGuideNotes = 14;
+        private bool Calling(int notesBefore)
+        {
+            var battle = game.Battle;
+            if (battle == null || !battle.Settings.HasFinale || game.InTutorialBattle) return false;
+            if (game.State == PrototypeState.Finale) return !game.FinaleStruck;
+            return game.State == PrototypeState.Playing && battle.KingStunned && battle.Outcome == Combat.BattleOutcome.Running &&
+                battle.LastClosedNote + 1 >= battle.Settings.FinishNote - notesBefore;
+        }
         private int promptLeft = -1;
         private void ShowPrompt(double time)
         {
+            board.AttackRowGuide = RowGuide;
             bool call = StrikeCall;
-            board.AttackRowGuide = call;
             if (!call) { if (prompt.Visible) prompt.Hide(); promptLeft = -1; return; }
             int left = FinaleStrikes.Count - game.FinaleStrikeCount;
             if (!prompt.Visible || left != promptLeft) { promptLeft = left; prompt.Show("J", "벤다 ×" + left); }
