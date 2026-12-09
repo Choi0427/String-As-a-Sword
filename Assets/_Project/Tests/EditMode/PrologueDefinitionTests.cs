@@ -48,10 +48,10 @@ namespace StringAsASword.Tests
             }
             finally { Object.DestroyImmediate(pluck); }
         }
-        [Test] public void OnlyTheFiveSoundsAreCuedAndThePluckHasAStandIn()
+        [Test] public void OnlyTheSixSoundsAreCuedAndThePluckHasAStandIn()
         {
             var palette = new[] { PrologueDefinition.ClockName, PrologueDefinition.PlaceName, PrologueDefinition.NoiseName,
-                PrologueDefinition.StrainName, PrologueDefinition.PluckName };
+                PrologueDefinition.DistortionName, PrologueDefinition.StrainName, PrologueDefinition.PluckName };
             var all = new List<IntroDirector.Cue>();
             all.AddRange(IntroDirector.SectionACues()); all.AddRange(IntroDirector.WaitBarCues()); all.AddRange(IntroDirector.SectionBCues());
             foreach (var cue in all) Assert.That(palette, Does.Contain(cue.Clip), $"beat {cue.Beat}: {cue.Clip}");
@@ -65,17 +65,31 @@ namespace StringAsASword.Tests
             bool Clock(List<IntroDirector.Cue> cues, float beat) => cues.Exists(c => c.Beat == beat && PrologueDefinition.IsClock(c.Clip));
             bool Place(float from, float to) => a.Exists(c => c.Beat >= from && c.Beat < to && c.Clip == PrologueDefinition.PlaceName);
             for (int beat = 0; beat < IntroTimeline.LoopStart; beat++) Assert.That(Clock(a, beat), $"The clock ticks on beat {beat}: an off beat is only heard against it.");
-            Assert.That(a.FindAll(c => c.Clip == PrologueDefinition.PlaceName && c.Beat < 10), Has.Count.EqualTo(6), "One piece set down on each beat 4-9.");
-            Assert.That(Place(11, 11.1f), "The first try lands on the beat (the wrong square).");
-            Assert.That(Place(12, 12.1f) && Place(14, 14.1f), "The king puts it back on the beat, twice.");
-            Assert.That(Place(13, 13.1f), Is.False, "Nothing is set down on the knight's beat.");
-            Assert.That(Place(13.45f, 13.6f), "The second try lands half a beat off.");
-            Assert.That(a.Exists(c => c.Beat == 13.5f && c.Clip == PrologueDefinition.NoiseName), "The noise is born of it.");
-            Assert.That(Place(15, 15.1f), Is.False, "Nothing on beat 15 either: the third try jumps on the off beat.");
-            Assert.That(a.Exists(c => c.Beat == 15.5f && c.Clip == PrologueDefinition.NoiseName));
+            Assert.That(a.FindAll(c => c.Clip == PrologueDefinition.PlaceName && c.Beat < 15), Has.Count.EqualTo(6), "One piece set down every two beats, 4-14.");
+            for (int k = 0; k < 6; k++) Assert.That(Place(4 + 2 * k, 4 + 2 * k + .1f), $"Ply {k} is set down on beat {4 + 2 * k}.");
+            Assert.That(Place(5, 5.1f) || Place(7, 7.1f) || Place(13, 13.1f), Is.False, "The king lights the square on the beat before; nothing is set down on it.");
+            Assert.That(Place(16, 16.1f), "The first try lands on the beat (the wrong square).");
+            Assert.That(Place(17, 17.1f) && Place(19, 19.1f), "The king puts it back on the beat, twice.");
+            Assert.That(Place(18, 18.1f), Is.False, "Nothing is set down on the knight's beat.");
+            Assert.That(Place(18.45f, 18.6f), "The second try lands half a beat off.");
+            Assert.That(a.Exists(c => c.Beat == 18.5f && c.Clip == PrologueDefinition.NoiseName), "The noise is born of it.");
+            Assert.That(Place(20, 20.1f), Is.False, "Nothing on beat 20 either: the third try jumps on the off beat.");
+            Assert.That(a.Exists(c => c.Beat == 20.5f && c.Clip == PrologueDefinition.NoiseName));
             var b = IntroDirector.SectionBCues();
             for (int beat = 0; beat < 4; beat++) Assert.That(Clock(b, beat), Is.False, $"Silence while the string becomes the sword ({beat}).");
             Assert.That(Clock(b, 4), "The clock comes back with the lanes.");
+        }
+        [Test] public void TheDiscardedNoiseComesBackDistortedEveryHalfBeatQuieterEachTime()
+        {
+            var d = IntroDirector.SectionBCues().FindAll(c => c.Clip == PrologueDefinition.DistortionName);
+            Assert.That(d, Has.Count.EqualTo(5));
+            for (int i = 0; i < d.Count; i++)
+            {
+                Assert.That(d[i].Beat, Is.EqualTo(12.5f + .5f * i).Within(1e-4f), $"Piece {i} comes on the half beat.");
+                if (i > 0) Assert.That(d[i].Volume, Is.LessThan(d[i - 1].Volume), "Quieter as they spread.");
+            }
+            Assert.That(d[0].Beat % 1, Is.EqualTo(.5f).Within(1e-4f), "The first is off the beat: the clock's beat 12 and 13 stay clear.");
+            Assert.That(d[0].Volume, Is.EqualTo(IntroDirector.DistortionVolume).Within(1e-4f));
         }
         [Test] public void APieceMayRunLongerThanItsBeatsButNotShorter()
         {

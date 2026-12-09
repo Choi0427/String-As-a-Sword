@@ -42,7 +42,8 @@ namespace StringAsASword.Presentation
 
         /// <summary>
         /// Which shot a story beat belongs to (prologue revision: one meaning per shot). rule: every piece hangs on the king's
-        /// strings and moves one square a beat to the square he lights. offbeat: three times the knight jumps an L to the
+        /// strings; he lights a square on one beat and a piece moves to it on the next, a ply every two beats. offbeat (from
+        /// the king's order for the knight, 15): three times the knight jumps an L to the
         /// left instead of the right, on the beat, then off it, then off it again, and is put back by its string. bind: six
         /// strings catch it by the legs and pin it low to its square; the lowest one lights up and it takes it in its hand.
         /// wait: the bar repeated until J (현을 뜯는다). string: the string comes away and becomes the sword. lanes: the
@@ -51,8 +52,8 @@ namespace StringAsASword.Presentation
         /// </summary>
         public static string Shot(double story)
         {
-            if (story < 10) return "rule";
-            if (story < 16) return "offbeat";
+            if (story < 15) return "rule";
+            if (story < 21) return "offbeat";
             if (story < LoopStart) return "bind";
             if (story < Tear) return "wait";
             if (story < 40) return "string";

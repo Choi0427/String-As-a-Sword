@@ -16,4 +16,5 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 1275806269c3f5e41b3e4f913723ed2a, type: 3}
   - {fileID: 8300000, guid: d04499712ebfee94eb7e32039d21a59d, type: 3}
   - {fileID: 8300000, guid: 91c05b68ba414575aeec4e18ef9e25ca, type: 3}
+  - {fileID: 8300000, guid: 4ade62b4d5a545259707aa6afe11fc24, type: 3}
   volume: 0.12

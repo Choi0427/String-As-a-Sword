@@ -28,6 +28,9 @@ namespace StringAsASword.Tests
             Assert.That(IntroTimeline.StoryBeat(45 + IntroTimeline.AfterTear, 45), Is.EqualTo(IntroTimeline.Handover));
             Assert.That(IntroTimeline.Shot(IntroTimeline.Handover - .1), Is.EqualTo("handover"));
             Assert.That(IntroTimeline.Shot(0), Is.EqualTo("rule"));
+            Assert.That(IntroTimeline.Shot(14.9), Is.EqualTo("rule"));
+            Assert.That(IntroTimeline.Shot(15), Is.EqualTo("offbeat"));
+            Assert.That(IntroTimeline.Shot(21), Is.EqualTo("bind"));
             Assert.That(IntroTimeline.Shot(IntroTimeline.LoopStart + 1), Is.EqualTo("wait"));
             Assert.That(IntroTimeline.Shot(IntroTimeline.Tear), Is.EqualTo("string"));
         }
