@@ -7,7 +7,7 @@ namespace StringAsASword.Presentation
 
     /// <summary>
     /// What the tutorial teaches and when a lesson is passed. A lesson only moves on when the player has done it: moved on the
-    /// beat, come through a normal attack (guarded or stepped away), stepped out of a slash, picked up the noise, and set off
+    /// beat, guarded a normal attack, stepped out of a slash, picked up the noise, and set off
     /// the resonance from the top row and played it out. Pure logic; the director feeds it the battle's events.
     /// </summary>
     public sealed class TutorialSteps
@@ -17,7 +17,7 @@ namespace StringAsASword.Presentation
         public int Moves { get; private set; }
         /// <summary>Strike lesson: the resonance has been set off and is sounding.</summary>
         public bool Ignited { get; private set; }
-        /// <summary>Attacks of the current lesson that hit the knight (each one is shown again).</summary>
+        /// <summary>Attacks of the current lesson that did not pass it (each one is shown again).</summary>
         public int Misses { get; private set; }
         public bool Finished => Step == TutorialStep.Done;
         public event Action<TutorialStep> Advanced;
@@ -26,13 +26,15 @@ namespace StringAsASword.Presentation
         /// <summary>An accepted move on the beat.</summary>
         public void Moved() { if (Step == TutorialStep.Move && ++Moves >= MovesNeeded) Next(); }
         /// <summary>
-        /// The lesson's attack fell. Missing the knight passes it: a guard (normal attack) or a step away. A hit, or a guard
-        /// against a slash (it breaks), means the attack comes again. Returns true when the lesson is passed.
+        /// The lesson's attack fell. The normal attack is passed only by a guard: half of the exhibition's players never
+        /// pressed K in the song, so stepping away brings it back. The slash is passed by missing the knight; a hit, or a guard
+        /// against it (it breaks), brings it back. Returns true when the lesson is passed.
         /// </summary>
-        public bool AttackFell(bool hit)
+        public bool AttackFell(bool hit, bool guarded = false)
         {
             if (Step != TutorialStep.Attack && Step != TutorialStep.Slash) return false;
-            if (hit) { Misses++; return false; }
+            bool passed = Step == TutorialStep.Attack ? guarded && !hit : !hit;
+            if (!passed) { Misses++; return false; }
             Next(); return true;
         }
         public void NoiseCollected() { if (Step == TutorialStep.Noise) Next(); }
@@ -51,7 +53,7 @@ namespace StringAsASword.Presentation
             switch (step)
             {
                 case TutorialStep.Move: return new[] { PromptPart.Key("WASD"), PromptPart.Text("이동") };
-                case TutorialStep.Attack: return new[] { PromptPart.Key("K"), PromptPart.Text("막기"), PromptPart.Small("or"), PromptPart.Key("WASD"), PromptPart.Text("회피") };
+                case TutorialStep.Attack: return new[] { PromptPart.Key("K"), PromptPart.Text("막기") };
                 case TutorialStep.Slash: return new[] { PromptPart.Text("방어 불가"), PromptPart.Key("WASD"), PromptPart.Text("회피") };
                 case TutorialStep.Noise: return new[] { PromptPart.Key("WASD"), PromptPart.Text("잡음 수집") };
                 case TutorialStep.Strike:

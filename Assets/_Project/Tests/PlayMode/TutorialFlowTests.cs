@@ -170,7 +170,7 @@ namespace StringAsASword.Tests
                 // The lessons passed at once: the end is what is listened to here.
                 var steps = tutorial.Steps;
                 for (int i = 0; i < TutorialSteps.MovesNeeded; i++) steps.Moved();
-                steps.AttackFell(false); steps.AttackFell(false); steps.NoiseCollected(); steps.ResonanceStarted(); steps.ResonanceEnded();
+                steps.AttackFell(false, true); steps.AttackFell(false); steps.NoiseCollected(); steps.ResonanceStarted(); steps.ResonanceEnded();
                 Assert.That(steps.Finished);
                 int from = tutorial.FadeFromBeat, handover = tutorial.HandoverBeat;
                 Assert.That(handover - from, Is.GreaterThanOrEqualTo(4), "The fade spans a bar or more.");
