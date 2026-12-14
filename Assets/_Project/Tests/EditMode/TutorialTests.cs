@@ -19,14 +19,17 @@ namespace StringAsASword.Tests
             Assert.That(steps.Step, Is.EqualTo(TutorialStep.Attack));
             Assert.That(steps.Moves, Is.Zero);
         }
-        [Test] public void AHitBringsTheAttackBackAndAMissPassesIt()
+        [Test] public void OnlyAGuardPassesTheAttackAndAMissPassesTheSlash()
         {
             var steps = new TutorialSteps(); steps.Reset();
             for (int i = 0; i < TutorialSteps.MovesNeeded; i++) steps.Moved();
             Assert.That(steps.AttackFell(hit: true), Is.False);
             Assert.That(steps.Step, Is.EqualTo(TutorialStep.Attack));
             Assert.That(steps.Misses, Is.EqualTo(1));
-            Assert.That(steps.AttackFell(hit: false), Is.True, "guarded or stepped away");
+            Assert.That(steps.AttackFell(hit: false), Is.False, "stepping away does not teach the guard");
+            Assert.That(steps.Step, Is.EqualTo(TutorialStep.Attack));
+            Assert.That(steps.Misses, Is.EqualTo(2));
+            Assert.That(steps.AttackFell(hit: false, guarded: true), Is.True, "guarded");
             Assert.That(steps.Step, Is.EqualTo(TutorialStep.Slash));
             Assert.That(steps.AttackFell(hit: true), Is.False, "a guard against a slash breaks and hits");
             Assert.That(steps.AttackFell(hit: false), Is.True);
@@ -36,7 +39,7 @@ namespace StringAsASword.Tests
         {
             var steps = new TutorialSteps(); steps.Reset();
             for (int i = 0; i < TutorialSteps.MovesNeeded; i++) steps.Moved();
-            steps.AttackFell(false); steps.AttackFell(false);
+            steps.AttackFell(false, guarded: true); steps.AttackFell(false);
             steps.Moved(); steps.ResonanceEnded();
             Assert.That(steps.Step, Is.EqualTo(TutorialStep.Noise), "other events do nothing out of their lesson");
             steps.NoiseCollected();
@@ -50,8 +53,7 @@ namespace StringAsASword.Tests
         {
             string Card(TutorialStep step, bool ignited = false, int left = 0) => string.Join(" ", TutorialSteps.Card(step, ignited, left).Select(p => p.ToString()));
             Assert.That(Card(TutorialStep.Move), Is.EqualTo("[WASD] 이동"));
-            Assert.That(Card(TutorialStep.Attack), Is.EqualTo("[K] 막기 or [WASD] 회피"));
-            Assert.That(TutorialSteps.Card(TutorialStep.Attack)[2].Type, Is.EqualTo(PromptPart.Kind.Small), "the 'or' is small");
+            Assert.That(Card(TutorialStep.Attack), Is.EqualTo("[K] 막기"));
             Assert.That(Card(TutorialStep.Slash), Is.EqualTo("방어 불가 [WASD] 회피"));
             Assert.That(Card(TutorialStep.Noise), Is.EqualTo("[WASD] 잡음 수집"));
             Assert.That(Card(TutorialStep.Strike), Is.EqualTo("맨 윗줄에서 [J] 공격"));

@@ -251,7 +251,7 @@ namespace StringAsASword.Presentation
                 if (note == attackNote)
                 {
                     attackNote = -1;
-                    if (steps.AttackFell(record.hit)) return;
+                    if (steps.AttackFell(record.hit, record.guardSuccess)) return;
                     attackPending = true; retryNote = note + RetryGap;
                 }
                 // Shown at a note close, as a chart line would be: anchored where the knight stands, falling two notes later.
