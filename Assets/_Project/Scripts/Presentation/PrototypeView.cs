@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using StringAsASword.Combat;
 using StringAsASword.Core;
 using StringAsASword.Player;
 using StringAsASword.Rhythm;
@@ -63,6 +61,7 @@ namespace StringAsASword.Presentation
         /// <summary>The two judge lines where the lanes meet the board's sides (left, right).</summary>
         public System.Collections.Generic.IReadOnlyList<UnityEngine.UI.Image> JudgeLines => judgeLines;
         public TMP_FontAsset LatinFont => art.font != null ? art.font : font;
+        private TMP_FontAsset OutcomeFont => art.outcomeFont != null ? art.outcomeFont : LatinFont;
         private PrototypeGame game;
         private RectTransform root;
         private RectTransform boardOverlay;
@@ -83,7 +82,6 @@ namespace StringAsASword.Presentation
         /// <summary>The crown over the boss picture that shows boss HP; null without crown art or a boss picture.</summary>
         public BossCrownView BossCrown => bossCrown;
         private RectTransform boardRect;
-        private readonly int[] dangerCounts = new int[64];
         // Countdown numbers: one per attacked cell, at the cell's centre, black Chakra Petch (decided 2026-11-29).
         private readonly TMP_Text[] dangerLabels = new TMP_Text[64];
         private readonly int[] dangerShown = new int[64];
@@ -97,9 +95,6 @@ namespace StringAsASword.Presentation
         // Extra thickness of the number itself, in TMP SDF units (0-1).
         private const float DangerDilate = .05f;
         private Material dangerMaterial;
-        // One big label on the middle four cells: the full-board guard cue (K, notes left, a pip per hit) or the ultimatum count.
-        private readonly int[] dangerRemaining = new int[64];
-        private readonly AttackResponse[] dangerResponses = new AttackResponse[64];
         // Player HP under the knight, one image per HP. Sizes are cell widths, measured from the HUD mockup.
         private UnityEngine.UI.Image[] hpIcons;
         // The HP row's width as a share of the knight's cell width.
@@ -132,11 +127,7 @@ namespace StringAsASword.Presentation
         public string ActiveOutcome => outcomeFlash.gameObject.activeSelf ? outcomeLabel.text : "";
         // FAST / SLOW beside the knight after a Good.
         private TimingHint timingHint;
-        /// <summary>The FAST / SLOW hint showing now, or "" when none is.</summary>
-        public string ActiveTimingHint => timingHint.Active;
         private JudgementLabel judgementLabel;
-        /// <summary>The grade showing over the right strings ("PERFECT" / "GOOD" / "MISS"), or "".</summary>
-        public string ActiveJudgement => judgementLabel.Active;
 
         public void Initialize(PrototypeGame owner)
         {
@@ -153,8 +144,8 @@ namespace StringAsASword.Presentation
             { var eventObject = new GameObject("PrototypeEventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule)); eventObject.transform.SetParent(transform, false); }
 
             var background = MakeRect((RectTransform)transform, "Background", Vector2.zero, Vector2.zero);
-            background.anchorMin = Vector2.zero; background.anchorMax = Vector2.one; background.sizeDelta = Vector2.zero;
-            var backgroundImage = Image(background, new Color(.035f,.043f,.052f));
+            UiKit.Stretch(background);
+            var backgroundImage = UiKit.Image(background, new Color(.035f,.043f,.052f));
             if (art.background != null) { backgroundImage.sprite = art.background; backgroundImage.color = Color.white; }
             BuildBackgroundLayers((RectTransform)transform, art.backgroundLayers, "Background Layer");
             root = MakeRect((RectTransform)transform, "Content", Vector2.zero, new Vector2(1600,900));
@@ -183,7 +174,7 @@ namespace StringAsASword.Presentation
                 // board; it is also cut off at the board's far edge, so it stays hidden when the board fades (the tutorial's
                 // handover dips the content to nothing) instead of showing through.
                 var clip = MakeRect((RectTransform)transform, "Boss Clip", Vector2.zero, Vector2.zero);
-                clip.anchorMin = Vector2.zero; clip.anchorMax = Vector2.one; clip.sizeDelta = Vector2.zero;
+                UiKit.Stretch(clip);
                 clip.SetSiblingIndex(root.GetSiblingIndex());
                 var mask = clip.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
                 var boss = MakeRect(clip, "Boss Portrait", Vector2.zero, Vector2.zero);
@@ -204,7 +195,7 @@ namespace StringAsASword.Presentation
                 // attack marks' layer: lying on the mark, drawn right after it, so the knight (and any piece) standing in
                 // front covers them like it covers the mark. See BoardWorldPresenter.BuildCountdownLabel.
                 // Chakra Petch Bold, the family's heaviest weight, with TMP's SDF bold on top to thicken it further.
-                var countdownFont = art.countdownFont != null ? art.countdownFont : art.outcomeFont != null ? art.outcomeFont : LatinFont;
+                var countdownFont = art.countdownFont != null ? art.countdownFont : OutcomeFont;
                 // A white stroke keeps the black number readable on dark squares and over the attack mark.
                 // One shared material for all 64 labels (outlineWidth on each would make 64 instances).
                 if (dangerMaterial == null)
@@ -224,7 +215,7 @@ namespace StringAsASword.Presentation
             outcomeFlash = MakeRect(board, "OutcomeFlash", Vector2.zero, new Vector2(264,48));
             outcomeGroup = outcomeFlash.gameObject.AddComponent<CanvasGroup>();
             outcomeGroup.blocksRaycasts = false; outcomeGroup.interactable = false;
-            Image(outcomeFlash, OutcomeBox);
+            UiKit.Image(outcomeFlash, OutcomeBox);
             outcomeLabel = Text(outcomeFlash, "Outcome", "", Vector2.zero, new Vector2(240,44), OutcomeSize, OutcomeInk);
             if (art.outcomeFont != null) outcomeLabel.font = art.outcomeFont;
             outcomeLabel.fontStyle = FontStyles.Bold;
@@ -233,7 +224,7 @@ namespace StringAsASword.Presentation
             outcomeLabel.alignment = TextAlignmentOptions.CenterGeoAligned;
             outcomeFlash.gameObject.SetActive(false);
             // In the same font as HIT / BLOCK (Chakra Petch).
-            timingHint = new TimingHint(board, game, boardWorld, BoardSize, art.outcomeFont != null ? art.outcomeFont : LatinFont);
+            timingHint = new TimingHint(board, game, boardWorld, BoardSize, OutcomeFont);
         }
         private void BuildPlayerHp(RectTransform board)
         {
@@ -242,7 +233,7 @@ namespace StringAsASword.Presentation
             hpIcons = new UnityEngine.UI.Image[Mathf.Max(1, game.Stage.PlayerMaxHp)];
             for (int i = 0; i < hpIcons.Length; i++)
             {
-                hpIcons[i] = Image(MakeRect(hpRow, $"HP_{i}", Vector2.zero, Vector2.zero), Color.white);
+                hpIcons[i] = UiKit.Image(MakeRect(hpRow, $"HP_{i}", Vector2.zero, Vector2.zero), Color.white);
                 hpIcons[i].preserveAspect = hpStyle == PlayerHpStyle.Knights;
             }
         }
@@ -323,7 +314,7 @@ namespace StringAsASword.Presentation
             var lane = MakeRect(root, "Lane Art", new Vector2(
                 BoardCenter.x + (sprite.rect.width - art.laneBoardGap.x - art.laneBoardGap.y) * .5f * scaleX,
                 laneY + (art.laneStrings.y - sprite.rect.height * .5f) * scaleY), new Vector2(sprite.rect.width * scaleX, sprite.rect.height * scaleY));
-            Image(lane, new Color(1, 1, 1, LaneArtAlpha)).sprite = sprite;
+            UiKit.Image(lane, new Color(1, 1, 1, LaneArtAlpha)).sprite = sprite;
             float tilt = Mathf.Atan2(near.x - far.x, far.y - near.y);
             // The note heads fill the space between the bottom two strings, tip to tip; the judge point is where the
             // board's edge crosses the middle of that space.
@@ -355,7 +346,7 @@ namespace StringAsASword.Presentation
         private void BuildJudgementLabel(float judgeX, float staffTop)
         {
             judgementLabel = new JudgementLabel(root, game, judgeX, Mathf.Min(ScreenEdge, 800), staffTop, 800,
-                art.outcomeFont != null ? art.outcomeFont : LatinFont);
+                OutcomeFont);
             // In the board's own frame (it follows the board each frame) but built after the grade, so cards placed on the
             // board (the tutorial's key prompts) draw over PERFECT / GOOD / MISS instead of under it.
             boardOverlay = MakeRect(root, "Board Overlay", boardRect.anchoredPosition, BoardSize);
@@ -369,27 +360,27 @@ namespace StringAsASword.Presentation
         private void BuildOverlay()
         {
             var dim=MakeRect(root,"MenuOverlay",Vector2.zero,new Vector2(1600,900)); overlay=dim.gameObject;
-            var dimImage=Image(dim,new Color(.015f,.02f,.025f,.87f)); dimImage.raycastTarget=true;
-            var card=MakeRect(dim,"MenuCard",Vector2.zero,new Vector2(660,365)); Image(card,new Color(.07f,.085f,.10f));
+            var dimImage=UiKit.Image(dim,new Color(.015f,.02f,.025f,.87f)); dimImage.raycastTarget=true;
+            var card=MakeRect(dim,"MenuCard",Vector2.zero,new Vector2(660,365)); UiKit.Image(card,new Color(.07f,.085f,.10f));
             Text(card,"Instructions","WASD move / J attack / K guard this note\nHatched: guard or move. Shield: guard. Arrows: move.\nNumbers count down to impact.\nAttack from row 8. Collect waves to unlock each phase.",new Vector2(0,40),new Vector2(590,150),18,Muted);
             var buttonRect=MakeRect(card,"StartButton",new Vector2(-150,-105),new Vector2(280,55));
-            var buttonImage=Image(buttonRect,InkWhite); buttonImage.raycastTarget=true;
+            var buttonImage=UiKit.Image(buttonRect,InkWhite); buttonImage.raycastTarget=true;
             var button=buttonRect.gameObject.AddComponent<UnityEngine.UI.Button>(); button.targetGraphic=buttonImage;
             button.onClick.AddListener(()=>game.StartSession());
             Text(buttonRect,"Label","START / SPACE",Vector2.zero,new Vector2(270,50),17,new Color(.06f,.08f,.09f));
             var quitRect=MakeRect(card,"QuitButton",new Vector2(150,-105),new Vector2(280,55));
-            var quitImage=Image(quitRect,new Color(.17f,.20f,.23f)); quitImage.raycastTarget=true;
+            var quitImage=UiKit.Image(quitRect,new Color(.17f,.20f,.23f)); quitImage.raycastTarget=true;
             var quit=quitRect.gameObject.AddComponent<UnityEngine.UI.Button>(); quit.targetGraphic=quitImage;
             quit.onClick.AddListener(game.QuitGame);
             Text(quitRect,"Label",Core.GameFlow.HasMenu?"MAIN MENU":"QUIT GAME",Vector2.zero,new Vector2(270,50),17,InkWhite);
             // Developer mode: restart in a phase, toggle invincibility. Shown under the card while the mode is on.
-            devStrip=MakeRect(dim,"DevStrip",new Vector2(0,-240),new Vector2(660,90)).gameObject; Image((RectTransform)devStrip.transform,new Color(.07f,.085f,.10f));
+            devStrip=MakeRect(dim,"DevStrip",new Vector2(0,-240),new Vector2(660,90)).gameObject; UiKit.Image((RectTransform)devStrip.transform,new Color(.07f,.085f,.10f));
             Text(devStrip.transform,"Title","DEVELOPER MODE    F1-F4 PHASE / F5 INVINCIBLE / F6 BOSS HP / F7 AUTO",new Vector2(0,28),new Vector2(640,24),13,Muted);
             for(int i=0;i<6;i++)
             {
                 int index=i;
                 var rect=MakeRect(devStrip.transform,i<4?"Phase"+(i+1):i==4?"Invincible":"BossHp",new Vector2(i<4?-282+90*i:i==4?118:262,-12),new Vector2(i<4?84:i==4?150:130,40));
-                devButtons[i]=Image(rect,InkWhite); devButtons[i].raycastTarget=true;
+                devButtons[i]=UiKit.Image(rect,InkWhite); devButtons[i].raycastTarget=true;
                 var dev=rect.gameObject.AddComponent<UnityEngine.UI.Button>(); dev.targetGraphic=devButtons[i];
                 dev.onClick.AddListener(()=>{ if(index<4) game.DevGoToPhase(index+1); else if(index==4) game.DevSetInvincible(!Core.GameFlow.Invincible); else game.DevSetBossHp(Core.GameFlow.BossHpOff); });
                 devLabels[i]=Text(rect,"Label",i<4?"PHASE "+(i+1):"",Vector2.zero,new Vector2(146,36),14,InkWhite);
@@ -404,7 +395,6 @@ namespace StringAsASword.Presentation
             outcomeAge=10; seenRecords=game.Battle.Records.Count; outcomeFlash.gameObject.SetActive(false);
             timingHint.Hide();
             judgementLabel.Hide();
-            Array.Clear(dangerCounts, 0, dangerCounts.Length);
             for (int i = 0; i < 64; i++) { dangerLabels[i].gameObject.SetActive(false); dangerShown[i] = 0; }
             boardWorld.ResetVisuals();
             ghostStrikeNote = -1; cadenceShown = false;
@@ -578,7 +568,6 @@ namespace StringAsASword.Presentation
         {
             var battle = game.Battle;
             var active = battle.Patterns.Active;
-            TelegraphHud.MapCells(active, battle.LastClosedNote, dangerCounts, dangerRemaining, dangerResponses);
             // Every attacked cell shows its own number, the notes left until its soonest hit. Attacks warned only one note
             // ahead (they show just "1" and land) get no number; a cell whose attack just landed shows none.
             Array.Clear(dangerLabelLeft, 0, 64);
@@ -606,9 +595,7 @@ namespace StringAsASword.Presentation
             var rect=new GameObject(name,typeof(RectTransform)).GetComponent<RectTransform>(); rect.SetParent(parent,false);
             rect.anchorMin=rect.anchorMax=rect.pivot=new Vector2(.5f,.5f); rect.anchoredPosition=position; rect.sizeDelta=size; return rect;
         }
-        private static UnityEngine.UI.Image Image(RectTransform rect,Color color)
-        { var image=rect.gameObject.AddComponent<UnityEngine.UI.Image>(); image.color=color; image.raycastTarget=false; return image; }
-        private UnityEngine.UI.Image Bar(string name,float x,float y,float width,float height,Color color)=>Image(MakeRect(root,name,new Vector2(x,y),new Vector2(width,height)),color);
+        private UnityEngine.UI.Image Bar(string name,float x,float y,float width,float height,Color color)=>UiKit.Image(MakeRect(root,name,new Vector2(x,y),new Vector2(width,height)),color);
         private TMP_Text Text(Transform parent,string name,string content,Vector2 point,Vector2 size,int fontSize,Color tint)
         {
             var rect=MakeRect(parent,name,point,size); var label=rect.gameObject.AddComponent<TextMeshProUGUI>();

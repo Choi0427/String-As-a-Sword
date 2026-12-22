@@ -31,7 +31,6 @@
 | `endingCutscene` | 엔딩 컷신 영상(`VideoClip`). `endingImage`가 비어 있을 때만, 잡음에 닿으면 레터박스 사이에서 재생된다. 비어 있으면 검정 화면 2초 | — |
 | `lightTile` / `darkTile` / `boardEdge` | 칸 윗면(칸마다 UV 0~1) / 받침·옆면 | — |
 | `normalMark` / `strongMark` | 공격 장판 (0.92칸). 그림 없이 `Telegraph Tile` 셰이더가 그린다. 일반은 반투명 흰색에 테두리 안쪽 글로우, 강화(가드 불가)는 더 투명하고 대각선 빗금이 있다. 보드 전체 공격(가드 필수)은 일반 장판으로 보인다 | `String As a Sword > Art > Set Up Telegraph Tiles`가 `TelegraphNormal.mat` / `TelegraphStrong.mat`을 만들어 넣는다. 투명도·글로우·빗금 값은 머티리얼에서 고친다 |
-| `impactMark` | 공격이 떨어진 칸에 0.3초 보이는 표시. 비어 있으면 X 모양 메시를 쓴다 | — |
 | `font` | 모든 HUD 텍스트 (한글 TMP SDF) | — |
 | `background` | 전체 배경 | — |
 | (판정선 글로우) | `laneSprite`가 있으면 흰 판정선 뒤에 흰색 글로우를 코드로 그린다. 박자마다 글로우가 밝아진다 | — |
@@ -54,7 +53,6 @@
 
 - 공격 장판 2종은 `Art/Shaders/TelegraphTile.shader`가 칸의 UV로 그린다. 텍스처가 없다. `Set Up Telegraph Tiles` 메뉴를 다시 실행하면 두 머티리얼이 기본값으로 돌아간다.
 - 보드는 렌더 텍스처에 그려 UI에 올린다. 그래서 이 셰이더는 알파 채널을 `One OneMinusSrcAlpha`로 섞는다. 일반 알파 블렌드를 쓰면 장판 자리의 보드가 배경으로 비쳐 보인다.
-- 착탄 표시(`impactMark`)를 그림으로 바꾸려면 URP Unlit 머티리얼을 만들어 알파 클리핑(0.5)을 켜고, Base Map에 PNG를 넣어 슬롯에 넣는다.
 - 머티리얼로 받는 이유가 있다. 빌드할 때 Unity는 실제로 참조된 셰이더 변형만 남기는데, 런타임에 투명 설정을 켜면 빌드에서 그 변형이 빠질 수 있다.
 - 공격받는 칸의 정중앙에 검은 숫자(남은 노트)가 겹친다(2026-11-29). 예고 타일은 숫자가 읽히도록 밝은 톤을 유지한다.
 

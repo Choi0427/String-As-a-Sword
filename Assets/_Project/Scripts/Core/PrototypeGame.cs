@@ -469,8 +469,6 @@ namespace StringAsASword.Core
         // DEV-AUTOPLAY (editor only, compiled out of builds).
         private DevAutoPlayer autoPlayer;
         private int autoPlaySession = -1;
-        /// <summary>The auto player of the battle being played now, or null while auto play is off.</summary>
-        public DevAutoPlayer AutoPlayer => GameFlow.AutoPlay ? autoPlayer : null;
         // Only the song's battle while it is judged: not the prologue, the tutorial (its lessons wait for the player),
         // the finale, a pause or the fall. A fresh player per run, so a restart starts its notes over.
         private void StepAutoPlay(double time)

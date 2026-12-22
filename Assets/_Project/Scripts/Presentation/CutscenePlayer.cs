@@ -30,7 +30,7 @@ namespace StringAsASword.Presentation
         public void Initialize(RectTransform parent, TMP_FontAsset font, VideoClip cutscene)
         {
             layer = parent; clip = cutscene;
-            backdrop = Fill("Cutscene Backdrop", Color.black);
+            backdrop = UiKit.FullScreen(layer, "Cutscene Backdrop", Color.black);
             var holder = PrototypeView.MakeRect(layer, "Cutscene Screen", Vector2.zero, Vector2.zero);
             // The clip fills the width; anything taller than the opening is covered by the bars.
             holder.anchorMin = new Vector2(0, .5f); holder.anchorMax = new Vector2(1, .5f);
@@ -115,13 +115,6 @@ namespace StringAsASword.Presentation
             rect.anchorMin = new Vector2(0, edge); rect.anchorMax = new Vector2(1, edge); rect.pivot = new Vector2(.5f, edge);
             var image = rect.gameObject.AddComponent<Image>(); image.color = Color.black; image.raycastTarget = false;
             return rect;
-        }
-        private Image Fill(string name, Color color)
-        {
-            var rect = PrototypeView.MakeRect(layer, name, Vector2.zero, Vector2.zero);
-            rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.sizeDelta = Vector2.zero;
-            var image = rect.gameObject.AddComponent<Image>(); image.color = color; image.raycastTarget = false;
-            return image;
         }
         private void OnDestroy()
         {

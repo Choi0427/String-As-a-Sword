@@ -84,8 +84,6 @@ namespace StringAsASword.Presentation
         public Material normalMark;
         [Tooltip("Strong attack tile: a guard does not protect.")]
         public Material strongMark;
-        [Tooltip("Not used: nothing marks the cells when an attack lands, the boss's chess pieces show the hit.")]
-        public Material impactMark;
 
         [Header("2D UI")]
         public TMP_FontAsset font;

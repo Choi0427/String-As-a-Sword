@@ -50,7 +50,6 @@ MonoBehaviour:
   cameraFieldOfView: 31
   normalMark: {fileID: 2100000, guid: cfb4941d74cb7e34f81db90cfebbd654, type: 2}
   strongMark: {fileID: 2100000, guid: 68ec3dcb7bdf36045874a17ddf642374, type: 2}
-  impactMark: {fileID: 0}
   font: {fileID: 0}
   background: {fileID: 0}
   backgroundLayers:

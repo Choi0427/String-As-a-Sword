@@ -67,15 +67,15 @@ namespace StringAsASword.Presentation
         {
             game = owner; view = prototypeView; board = view.BoardWorld;
             layer = PrototypeView.MakeRect(view.CanvasRect, "Finale Layer", Vector2.zero, Vector2.zero);
-            Stretch(layer);
-            flash = FullScreen("Strike Flash", Color.white);
-            whiteCover = FullScreen("White World", Color.white);
+            UiKit.Stretch(layer);
+            flash = UiKit.FullScreen(layer, "Strike Flash", Color.white);
+            whiteCover = UiKit.FullScreen(layer, "White World", Color.white);
             epilogueView = PrototypeView.MakeRect(layer, "White World View", Vector2.zero, WhiteWorldView).gameObject.AddComponent<UnityEngine.UI.RawImage>();
             epilogueView.texture = board.Texture; epilogueView.raycastTarget = false;
             // The floating noise is drawn on its own layer the board camera skips (its overlay sits in the battle HUD,
             // under this layer's white), so the white world lays that view over its own copy of the board.
             var noiseRect = PrototypeView.MakeRect((RectTransform)epilogueView.transform, "White World Noise", Vector2.zero, Vector2.zero);
-            Stretch(noiseRect);
+            UiKit.Stretch(noiseRect);
             var noiseView = noiseRect.gameObject.AddComponent<UnityEngine.UI.RawImage>();
             noiseView.texture = board.NoiseTexture; noiseView.raycastTarget = false;
             var noiseShader = Shader.Find("StringAsASword/UI/NoiseOverlay");
@@ -122,7 +122,7 @@ namespace StringAsASword.Presentation
             prompt = new KeyPromptCard(layer, "Strike Prompt", view.Art, view.LatinFont, 84, 40, 36);
             prompt.SetKeyIcon("J", view.Art.promptJKeyIcon);
             prompt.Rect.anchoredPosition = new Vector2(0, -250);
-            white = FullScreen("White", Color.white);
+            white = UiKit.FullScreen(layer, "White", Color.white);
             var font = UiFonts.Korean(view.Art.menuFont, view.LatinFont);
             cutscene = layer.gameObject.AddComponent<CutscenePlayer>();
             cutscene.Initialize(layer, font, view.Art.endingCutscene);
@@ -139,7 +139,7 @@ namespace StringAsASword.Presentation
                 fitter.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.HeightControlsWidth;
                 fitter.aspectRatio = view.Art.endingImage.rect.width / view.Art.endingImage.rect.height;
             }
-            exitWhite = FullScreen("Exit White", Color.white);
+            exitWhite = UiKit.FullScreen(layer, "Exit White", Color.white);
             // One second of white noise, looped. Its volume is the only thing that tells how close the knight is.
             var samples = new float[44100]; var random = new System.Random(87);
             for (int i = 0; i < samples.Length; i++) samples[i] = (float)(random.NextDouble() * 2 - 1);
@@ -164,7 +164,7 @@ namespace StringAsASword.Presentation
         private void ResetVisuals()
         {
             prompt.Hide(); promptLeft = -1; board.AttackRowGuide = false;
-            SetAlpha(flash, 0); SetAlpha(whiteCover, 0); SetAlpha(white, 0); SetAlpha(exitWhite, 0);
+            UiKit.SetAlpha(flash, 0); UiKit.SetAlpha(whiteCover, 0); UiKit.SetAlpha(white, 0); UiKit.SetAlpha(exitWhite, 0);
             epilogueView.gameObject.SetActive(false); bloom.gameObject.SetActive(false);
             flashAge = 10; epilogueAge = 0; exitAge = -1; endingAge = -1; lastFinishHit = -1;
             if (endingImage != null) endingImage.gameObject.SetActive(false);
@@ -187,7 +187,7 @@ namespace StringAsASword.Presentation
             }
             double time = game.SongTime;
             flashAge += Time.unscaledDeltaTime;
-            SetAlpha(flash, .55f * Mathf.Exp(-12 * flashAge));
+            UiKit.SetAlpha(flash, .55f * Mathf.Exp(-12 * flashAge));
             ShowPrompt(time);
 
             if (game.State == PrototypeState.Finale)
@@ -265,7 +265,7 @@ namespace StringAsASword.Presentation
                 float grow = Mathf.Lerp(spread * spread, spread * spread * spread, spread);
                 bloom.rectTransform.sizeDelta = Vector2.one * (grow * 2.2f * layer.rect.size.magnitude / BloomCore);
                 bloom.rectTransform.localRotation = Quaternion.Euler(0, 0, 14 * burst);
-                SetAlpha(white, Mathf.InverseLerp(.9f, 1, burst));
+                UiKit.SetAlpha(white, Mathf.InverseLerp(.9f, 1, burst));
                 game.Audio.SetMusicFade(1 - burst);
             }
             else
@@ -274,13 +274,13 @@ namespace StringAsASword.Presentation
                 {
                     entered = true;
                     board.EnterWhiteWorld(noiseAt, WhiteWorldView);
-                    epilogueView.gameObject.SetActive(true); SetAlpha(whiteCover, 1); bloom.gameObject.SetActive(false);
+                    epilogueView.gameObject.SetActive(true); UiKit.SetAlpha(whiteCover, 1); bloom.gameObject.SetActive(false);
                     game.Audio.SetMusicFade(0);
                     noiseSource.Play();
                 }
                 // Once the knight has touched the noise the ending owns this white (ShowEnding): it must stay up through
                 // the picture and the exit, or the white world (the knight) shows through the transparent lettering.
-                if (endingAge < 0) SetAlpha(white, 1 - Mathf.Clamp01((a - BurstSeconds) / RevealSeconds));
+                if (endingAge < 0) UiKit.SetAlpha(white, 1 - Mathf.Clamp01((a - BurstSeconds) / RevealSeconds));
             }
             if (!touched)
             {
@@ -329,7 +329,7 @@ namespace StringAsASword.Presentation
             {
                 // Ending over or skipped: white again, then the white menu.
                 exitAge += dt;
-                SetAlpha(exitWhite, Mathf.SmoothStep(0, 1, exitAge / ExitSeconds));
+                UiKit.SetAlpha(exitWhite, Mathf.SmoothStep(0, 1, exitAge / ExitSeconds));
                 // A skipped ending takes the boom down with the white instead of cutting it at the scene change.
                 boomSource.volume = Mathf.MoveTowards(boomSource.volume, 0, dt * view.Art.endingSoundVolume * GameFlow.MusicVolume / ExitSeconds);
                 if (!returned && exitAge >= ExitSeconds + ExitHoldSeconds)
@@ -346,7 +346,7 @@ namespace StringAsASword.Presentation
         private void ShowEnding()
         {
             board.EndingNoiseFade = 1 - Mathf.Clamp01(endingAge / NoiseVanishSeconds);
-            SetAlpha(white, Mathf.SmoothStep(0, 1, (endingAge - NoiseVanishSeconds) / WhiteInSeconds));
+            UiKit.SetAlpha(white, Mathf.SmoothStep(0, 1, (endingAge - NoiseVanishSeconds) / WhiteInSeconds));
             // Fully white: the white world (knight and board view) is no longer needed, so it goes away for good.
             bool covered = endingAge >= NoiseVanishSeconds + WhiteInSeconds;
             if (epilogueView.gameObject.activeSelf == covered) epilogueView.gameObject.SetActive(!covered);
@@ -360,18 +360,10 @@ namespace StringAsASword.Presentation
                 boomSource.clip = view.Art.endingSound; boomSource.Play();
             }
         }
-        private UnityEngine.UI.Image FullScreen(string name, Color color)
-        {
-            var rect = PrototypeView.MakeRect(layer, name, Vector2.zero, Vector2.zero); Stretch(rect);
-            var image = rect.gameObject.AddComponent<UnityEngine.UI.Image>(); image.color = color; image.raycastTarget = false;
-            return image;
-        }
         private void OnDestroy()
         {
             if (noiseClip != null) Destroy(noiseClip); if (bloomTexture != null) Destroy(bloomTexture);
             if (noiseMaterial != null) Destroy(noiseMaterial);
         }
-        private static void Stretch(RectTransform rect) { rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.sizeDelta = Vector2.zero; }
-        private static void SetAlpha(UnityEngine.UI.Graphic g, float alpha) { var c = g.color; c.a = alpha; g.color = c; }
     }
 }

@@ -25,6 +25,9 @@ namespace StringAsASword.Presentation
             var image = rect.gameObject.AddComponent<UnityEngine.UI.Image>(); image.color = color; image.raycastTarget = false;
             return image;
         }
+        /// <summary>A plain colour over the whole parent.</summary>
+        public static UnityEngine.UI.Image FullScreen(Transform parent, string name, Color color) => Image(Stretch(Rect(parent, name)), color);
+        public static void SetAlpha(UnityEngine.UI.Graphic graphic, float alpha) { var c = graphic.color; c.a = alpha; graphic.color = c; }
         internal static UnityEngine.UI.Image SlicedImage(RectTransform rect, Color color, Sprite sprite)
         {
             var image = Image(rect, color);
