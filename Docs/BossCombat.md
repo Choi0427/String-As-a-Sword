@@ -1,6 +1,23 @@
 # 보스 전투와 행동 예산 측정
 
-**2026-11-08 현재 설정은 battle-5다([ChartBalance.md](ChartBalance.md)). battle-4 설명은 아래와 같다. 방어 필수·회피 필수 패턴과 현재 수치는 [BossPatternVariety.md](BossPatternVariety.md)를 따른다.** 아래 문서의 "초기 패턴은 전부 방어 가능", 플레이어 HP 3, Noise Targets 3/4/5는 이전 설정의 설명이다. battle-3의 설정·예고·공정성 규칙은 [RandomBossCombat.md](RandomBossCombat.md), A/B/C 비교 방법은 [BattlePacingComparison.md](BattlePacingComparison.md)를 따른다. 아래 HP62/12/24/94와 12,000회 측정은 이전 battle-1/2의 기록이며 새 설정의 검증으로 혼동하지 않는다.
+**2026-11-08 현재 설정은 battle-5다([ChartBalance.md](ChartBalance.md)). 방어 필수·회피 필수 규칙은 아래 "대응 방식과 랜덤 스케줄"에 있다.** 아래 문서의 "초기 패턴은 전부 방어 가능", 플레이어 HP 3, Noise Targets 3/4/5는 이전 설정의 설명이다. 아래 HP62/12/24/94와 12,000회 측정은 이전 battle-1/2의 기록이며 새 설정의 검증으로 혼동하지 않는다. battle-1~4의 측정 보고서는 2026-12-22에 지웠다(커밋 `5a096fc`에 있음).
+
+## 대응 방식과 랜덤 스케줄
+
+현재 스테이지는 곡 끝까지 [보스 채보](BossChart.md)만 쓴다. 랜덤 스케줄은 채보를 빼거나 `random` 줄을 넣었을 때 동작한다.
+
+`PatternDefinition.Response`가 대응 방식을 정한다.
+
+| 값 | 규칙 |
+|---|---|
+| `Either` | 방어하거나 범위 밖으로 이동한다 |
+| `GuardOnly` | 전체 칸 공격이라 방어만 통한다. 랜덤 스케줄에서는 `FullBoard`에만 허용한다 |
+| `DodgeOnly` | 방어가 통하지 않는다. 방어하면 `guard-broken`과 `player-hit`이 함께 기록된다 |
+
+- 공격 간격은 발동 노트 간 차이이며 `Attack Schedule`의 최소 간격과 가중치로 뽑는다. 잡음 대기, 안전 검사, 페이즈 전환 때문에 실제 간격은 더 길어질 수 있다.
+- 공격 범위는 공개하는 순간 정한다. 공개 전에 모든 타격을 통과하는 이동 경로와 잡음 수집 경로를 검사하며, `GuardOnly`는 이동 경로 검사를 건너뛴다.
+- 후보를 `CandidateAttempts`번까지 검사하고, 안 되면 한 노트씩 `MaxDeferrals`번까지 미룬 뒤 건너뛴다.
+- 패턴 난수는 잡음 난수와 다른 스트림이다. 다만 공개된 공격이 안전한 칸을 바꾸므로, 같은 시드라도 잡음 위치는 달라질 수 있다.
 
 2026-10-22. Unity 6000.5.5f1, Pipeline 0.8.0-exp.1, Unity CLI 1.0.0-beta.14, Codex Unity 플러그인 0.1.8-beta.
 
@@ -199,7 +216,7 @@ System.Threading.Tasks.Task.Run(() => {
 
 생성/공개 진단: 12,000회 전체에서 생성139,994회, 수집125,092회, 상한 때문에 건너뛴 생성53,523회, 새 패턴 공개 연기42,473회. 이 설정의 표본에서는 생성 후보 실패·대체 발생은 0회였으며, 해당 분기는 강제 실패/대체/상한 자동 테스트로 따로 검증했다. 전곡 시뮬레이션 계산 자체(로그 출력 제외)는 평균40.93ms, P50 33.57ms, P90 78.14ms, 최대340.77ms였다. 이는 현재 PC의 오프라인 실행 시간이며 목표 기기의 프레임 시간 보증이 아니다.
 
-검증 자료: [전체 측정 요약](BattleCalibration/BattleCalibration.md), [분포 CSV](BattleCalibration/phase-distributions.csv), [모든 페이즈 표본 CSV.gz](BattleCalibration/phase-samples.csv.gz), [모든 생성/공개 진단 CSV.gz](BattleCalibration/run-diagnostics.csv.gz), [HP 보정 이력](BattleCalibration/calibration-iterations.txt), [재현 검사](BattleCalibration/replay-result.txt). 원본 12,000개 JSONL.gz는 로컬 `Logs/BattleCalibration/logs`에 있으며 약 390MB로 Git에서 제외했다. 보고서와 압축 표본은 커밋에 포함했다.
+검증 자료: [분포 CSV](BattleCalibration/phase-distributions.csv), [모든 페이즈 표본 CSV.gz](BattleCalibration/phase-samples.csv.gz), [모든 생성/공개 진단 CSV.gz](BattleCalibration/run-diagnostics.csv.gz), [HP 보정 이력](BattleCalibration/calibration-iterations.txt), [재현 검사](BattleCalibration/replay-result.txt). 원본 12,000개 JSONL.gz는 로컬 `Logs/BattleCalibration/logs`에 있으며 약 390MB로 Git에서 제외했다. 보고서와 압축 표본은 커밋에 포함했다.
 
 Unity의 JSON double 파서가 입력 시각을 한 ULP 앞당겨 169번째 노트의 생성 순서가 바뀌는 문제를 실제 로그 재생으로 발견했다. 타이밍 숫자는 저장된 round-trip 문자열을 .NET의 정확한 double 파서로 복원하도록 수정했다. 전투 규칙·HP 측정 로직은 변경하지 않았다. 분석·실제·별도 검증·입력 누락 집합에 걸친 **1,001개 로그**를 재생하여 모든 노트 레코드와 최종 상태가 일치했다(54.55초). 긴 분석과 소수 BPM/입력 오프셋 회귀 테스트도 추가했다.
 

@@ -1,4 +1,3 @@
-using StringAsASword.Combat;
 using StringAsASword.Core;
 using UnityEngine;
 
@@ -49,15 +48,15 @@ namespace StringAsASword.Presentation
             // Under the game-over card, over the board and the strings.
             var screens = view.Screens.transform;
             layer = PrototypeView.MakeRect((RectTransform)screens.parent, "Death Layer", Vector2.zero, Vector2.zero);
-            Stretch(layer);
+            UiKit.Stretch(layer);
             layer.SetSiblingIndex(screens.GetSiblingIndex());
             // Far past the screen's edges, so the board view's jolt never shows a gap.
-            var blackRect = PrototypeView.MakeRect(layer, "Black", Vector2.zero, Vector2.zero); Stretch(blackRect);
+            var blackRect = PrototypeView.MakeRect(layer, "Black", Vector2.zero, Vector2.zero); UiKit.Stretch(blackRect);
             blackRect.offsetMin = new Vector2(-200, -200); blackRect.offsetMax = new Vector2(200, 200);
             black = blackRect.gameObject.AddComponent<UnityEngine.UI.Image>(); black.color = Color.black; black.raycastTarget = false;
             knightView = PrototypeView.MakeRect(layer, "Knight Alone", Vector2.zero, Vector2.zero).gameObject.AddComponent<UnityEngine.UI.RawImage>();
             knightView.texture = board.Texture; knightView.raycastTarget = false;
-            var flashRect = PrototypeView.MakeRect(layer, "Hit Flash", Vector2.zero, Vector2.zero); Stretch(flashRect);
+            var flashRect = PrototypeView.MakeRect(layer, "Hit Flash", Vector2.zero, Vector2.zero); UiKit.Stretch(flashRect);
             flash = flashRect.gameObject.AddComponent<UnityEngine.UI.Image>(); flash.color = new Color(1, 1, 1, 0); flash.raycastTarget = false;
             fallSource = gameObject.AddComponent<AudioSource>();
             fallSource.playOnAwake = false; fallSource.spatialBlend = 0; fallSource.ignoreListenerPause = true;
@@ -137,7 +136,7 @@ namespace StringAsASword.Presentation
             copy.anchoredPosition = boardRect.anchoredPosition; copy.sizeDelta = boardRect.sizeDelta;
             copy.localScale = boardRect.localScale; copy.localRotation = boardRect.localRotation;
             float strike = .35f * Mathf.Exp(-10 * a), land = a >= LandAt ? .12f * Mathf.Exp(-12 * (a - LandAt)) : 0;
-            SetAlpha(flash, strike + land);
+            UiKit.SetAlpha(flash, strike + land);
         }
         /// <summary>Degrees from upright at <paramref name="a"/> seconds after the hit.</summary>
         public static float Tilt(float a)
@@ -158,7 +157,5 @@ namespace StringAsASword.Presentation
         }
         private static float EaseOut(float t) { t = Mathf.Clamp01(t); return 1 - (1 - t) * (1 - t); }
         private static float Smooth01(float t) => Mathf.SmoothStep(0, 1, Mathf.Clamp01(t));
-        private static void Stretch(RectTransform rect) { rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.sizeDelta = Vector2.zero; }
-        private static void SetAlpha(UnityEngine.UI.Graphic g, float alpha) { var c = g.color; c.a = alpha; g.color = c; }
     }
 }

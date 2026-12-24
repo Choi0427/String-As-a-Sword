@@ -19,8 +19,6 @@ namespace StringAsASword.Presentation
         public const string ShaderName = "Hidden/String As a Sword/Menu Strings";
         /// <summary>Seconds from the thickest string's pluck to the thinnest one's, on a beat.</summary>
         public const float StrumSeconds = .045f;
-        /// <summary>The glow seconds against the swing's: the glow lasts a little longer than the strings tremble.</summary>
-        public const float GlowDecayScale = 1.9f;
         /// <summary>Room either side of a string's rest line, in uv: a little under half the narrowest gap (45.5 of 3840 px).</summary>
         private const float HalfWidth = 20f / 3840;
         /// <summary>Open strings of a guitar in standard tuning, thickest first (Hz).</summary>
@@ -56,7 +54,6 @@ namespace StringAsASword.Presentation
         public bool Invert { get; set; }
         /// <summary>The mouse can play the strings (off while the settings are open, the menu is leaving or still covered).</summary>
         public bool Interactive { get; set; } = true;
-        public MenuStringPlucker Plucker => plucker;
         /// <summary>Notes sounded by the mouse since the menu opened, for tests.</summary>
         public int NotesPlayed { get; private set; }
 

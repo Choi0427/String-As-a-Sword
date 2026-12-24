@@ -103,7 +103,7 @@ HP 탐색(현재 HP 기준 배율, 시드 150개):
 
 ## battle-7: 1페이즈 보스 채보 (2026-11-12)
 
-스테이지에 `GeomEulHyeon.bosschart.txt`를 연결했다. 노트 0–123(가사 1단계: 간주1 0–31, 벌스1 32–61, 브릿지1 62–89, 싸비1 90–123)은 채보 29공격이고, 노트 124부터는 `random 124`로 battle-6 랜덤 스케줄러가 이어받는다. 채보 모양과 판정은 [phase1-verification.md](BossChart/phase1-verification.md)에 있다.
+스테이지에 `GeomEulHyeon.bosschart.txt`를 연결했다. 노트 0–123(가사 1단계: 간주1 0–31, 벌스1 32–61, 브릿지1 62–89, 싸비1 90–123)은 채보 29공격이고, 노트 124부터는 `random 124`로 battle-6 랜덤 스케줄러가 이어받는다.
 
 측정은 Validate and Simulate(200 시드 × 봇 3종 × 3그룹 = 1,800판, `Docs/BossChart/sim`)다. battle-6의 1,000 시드 측정은 아직 다시 돌리지 않았다.
 

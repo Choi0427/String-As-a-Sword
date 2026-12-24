@@ -10,10 +10,10 @@ namespace StringAsASword.Tests
     {
         [TestCase(false)]
         [TestCase(true)]
-        public void TelegraphGeometryStaysInsideCellAndFacesCamera(bool impact)
+        public void TelegraphGeometryStaysInsideCellAndFacesCamera(bool striped)
         {
-            var build = typeof(BoardWorldPresenter).GetMethod("TelegraphMesh", BindingFlags.Static | BindingFlags.NonPublic, null, new[] { typeof(bool), typeof(bool) }, null);
-            AssertMeshInsideCellAndFacingCamera((Mesh)build.Invoke(null, new object[] { impact, true }));
+            var build = typeof(BoardWorldPresenter).GetMethod("TelegraphMesh", BindingFlags.Static | BindingFlags.NonPublic, null, new[] { typeof(bool) }, null);
+            AssertMeshInsideCellAndFacingCamera((Mesh)build.Invoke(null, new object[] { striped }));
         }
 
         [Test]
@@ -31,8 +31,8 @@ namespace StringAsASword.Tests
         [Test]
         public void FallbackTilesComeInTwoKindsAndOnlyTheStrongOneIsHatched()
         {
-            var build = typeof(BoardWorldPresenter).GetMethod("TelegraphMesh", BindingFlags.Static | BindingFlags.NonPublic, null, new[] { typeof(bool), typeof(bool) }, null);
-            Mesh normal = (Mesh)build.Invoke(null, new object[] { false, false }), strong = (Mesh)build.Invoke(null, new object[] { false, true });
+            var build = typeof(BoardWorldPresenter).GetMethod("TelegraphMesh", BindingFlags.Static | BindingFlags.NonPublic, null, new[] { typeof(bool) }, null);
+            Mesh normal = (Mesh)build.Invoke(null, new object[] { false }), strong = (Mesh)build.Invoke(null, new object[] { true });
             try
             {
                 // The frame is four quads of markings; hatching adds to it.

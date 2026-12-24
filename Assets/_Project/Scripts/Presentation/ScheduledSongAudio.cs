@@ -16,8 +16,6 @@ namespace StringAsASword.Presentation
         private int nextClick;
         // Seconds the song's audio (music, or the click standing in for it) plays after its place on the song clock.
         private double sync;
-        /// <summary>The music sync this song was scheduled with, in seconds (+ = later).</summary>
-        public double MusicSync => sync;
         public bool Muted { get; private set; }
 
         private void Awake()

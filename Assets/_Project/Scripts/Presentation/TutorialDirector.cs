@@ -106,8 +106,6 @@ namespace StringAsASword.Presentation
         }
         // The tutorial's bed (PrologueDefinition.tutorialLoop), looping under the clock.
         private AudioSource bed;
-        /// <summary>Tests: the bed's source (null before the tutorial is first built).</summary>
-        internal AudioSource BedSource => bed;
         /// <summary>
         /// Beats over which the bed comes in after the prologue: Cue_B's tail fades out linearly over the same beats, cut from
         /// the same piece, so the two sum back to the music unbroken. Cue_B and Tutorial_Loop are cut to match it.
@@ -121,7 +119,7 @@ namespace StringAsASword.Presentation
         /// </summary>
         public static float BedLevel(double beat, int from, int handover, bool afterPrologue)
         {
-            float level = afterPrologue ? Mathf.Clamp01((float)(beat + LeadBeats) / BedCrossfadeBeats) : Smooth((float)beat, -LeadBeats, 0);
+            float level = afterPrologue ? Mathf.Clamp01((float)(beat + LeadBeats) / BedCrossfadeBeats) : IntroDirector.Smooth((float)beat, -LeadBeats, 0);
             if (from >= 0 && handover > from)
             {
                 float u = Mathf.Clamp01((float)((handover - beat) / (handover - from)));
@@ -298,10 +296,10 @@ namespace StringAsASword.Presentation
         {
             var size = letterbox.Size;
             float cinema = Letterbox.CinemaBar(size), thin = size.y * BarShare;
-            float settle = Smooth((float)beat, -LeadBeats, -LeadBeats + 1.5f);
+            float settle = IntroDirector.Smooth((float)beat, -LeadBeats, -LeadBeats + 1.5f);
             float bar = afterPrologue ? Mathf.Lerp(cinema, thin, settle) : thin;
             float amount = afterPrologue ? 1 : settle;
-            if (handoverBeat >= 0) amount *= 1 - Smooth((float)beat, (float)liftBeat, (float)(liftBeat + LiftBeats));
+            if (handoverBeat >= 0) amount *= 1 - IntroDirector.Smooth((float)beat, (float)liftBeat, (float)(liftBeat + LiftBeats));
             letterbox.Layout(bar, amount);
         }
         // What the lesson card shows now.
@@ -395,7 +393,6 @@ namespace StringAsASword.Presentation
             float u = Mathf.Clamp01((float)(handover - tick) / (handover - from + 1));
             return u * u;
         }
-        private static float Smooth(float s, float a, float b) { float u = Mathf.Clamp01((s - a) / (b - a)); return u * u * (3 - 2 * u); }
         private void OnDestroy() { steps.Advanced -= OnAdvanced; Unsubscribe(); }
     }
 }

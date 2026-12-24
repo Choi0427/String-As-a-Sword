@@ -31,7 +31,7 @@ namespace StringAsASword.Presentation
         public Letterbox(RectTransform parent, string name, TMP_FontAsset textFont, Sprite skipKeyIcon)
         {
             layer = PrototypeView.MakeRect(parent, name, Vector2.zero, Vector2.zero);
-            layer.anchorMin = Vector2.zero; layer.anchorMax = Vector2.one; layer.sizeDelta = Vector2.zero;
+            UiKit.Stretch(layer);
             top = MakeBar("Letterbox Top", 1); bottom = MakeBar("Letterbox Bottom", 0);
             hint = MakeSkipHint(top, textFont, skipKeyIcon);
             subtitle = UiKit.Label(PrototypeView.MakeRect(bottom, "Subtitle", Vector2.zero, new Vector2(1440, 70)), "", SubtitleSize,
